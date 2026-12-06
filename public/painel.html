@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FluxoOS — Painel</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #f1f5f9; color: #0f172a; padding: 24px; margin: 0; }
+    .container { max-width: 1120px; margin: 0 auto; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; margin-bottom: 16px; }
+    .card { background: #fff; border: 1px solid #cbd5e1; border-radius: 10px; padding: 18px; margin-bottom: 16px; }
+    h1, h2 { margin-top: 0; }
+    label { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; font-size: 0.9rem; }
+    label.inline { flex-direction: row; align-items: center; gap: 8px; margin-bottom: 0; cursor: pointer; }
+    input, select { padding: 8px 10px; border: 1px solid #94a3b8; border-radius: 6px; }
+    input[type="checkbox"] { width: auto; }
+    button { padding: 8px 12px; border: 0; border-radius: 6px; background: #1d4ed8; color: #fff; font-weight: 600; cursor: pointer; font-size: 0.85rem; }
+    button.btn-arquivar { background: #475569; }
+    button.btn-excluir { background: #dc2626; }
+    .acoes-os { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .header-os { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+
+    .resumo-status { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 6px; }
+    .badge { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px; font-size: 0.8rem; font-weight: 700; border: 1px solid transparent; }
+
+    .st-ORCAMENTO { background: #dbeafe; color: #1e40af; border-color: #93c5fd; }
+    .st-APROVADO { background: #dcfce7; color: #166534; border-color: #86efac; }
+    .st-NAO_APROVADO { background: #fee2e2; color: #991b1b; border-color: #fca5a5; }
+    .st-EM_ANDAMENTO { background: #fef9c3; color: #854d0e; border-color: #fde047; }
+    .st-PRONTO { background: #f3e8ff; color: #6b21a8; border-color: #d8b4fe; }
+    .st-ENTREGUE { background: #ccfbf1; color: #115e59; border-color: #5eead4; }
+    .st-CANCELADO { background: #f1f5f9; color: #475569; border-color: #cbd5e1; }
+    .st-ARQUIVADA { background: #e2e8f0; color: #334155; border-color: #94a3b8; }
+
+    select.status-select { font-weight: 700; }
+
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+    th, td { text-align: left; padding: 8px; border-bottom: 1px solid #e2e8f0; }
+    .hidden { display: none; }
+    .aprovado-flash { background: #dcfce7 !important; transition: background 0.6s ease; }
+    @media (max-width: 760px) { .grid-2 { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+      <div>
+        <h1>FluxoOS — Painel</h1>
+        <small id="status-sessao">Não autenticado</small>
+      </div>
+      <button id="btn-sair" class="hidden" onclick="sair()">Sair</button>
+    </div>
+
+    <div id="box-auth" class="grid-2">
+      <div class="card">
+        <h2>Entrar</h2>
+        <form id="form-login">
+          <label>E-mail <input type="email" name="email" required /></label>
+          <label>Senha <input type="password" name="senha" required /></label>
+          <button type="submit">Entrar</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h2>Criar conta da empresa</h2>
+        <form id="form-registro">
+          <label>Nome da empresa <input type="text" name="nome_empresa" required /></label>
+          <label>Telefone <input type="text" name="telefone_empresa" /></label>
+          <label>Seu nome <input type="text" name="nome_usuario" required /></label>
+          <label>E-mail <input type="email" name="email" required /></label>
+          <label>Senha <input type="password" name="senha" required /></label>
+          <button type="submit">Criar conta</button>
+        </form>
+      </div>
+    </div>
+
+    <div id="box-painel" class="hidden">
+      <div class="grid-2">
+        <div class="card">
+          <h2>Novo Cliente</h2>
+          <form id="form-cliente">
+            <label>Nome <input type="text" name="nome" required /></label>
+            <label>Telefone <input type="text" name="telefone" /></label>
+            <button type="submit">Salvar cliente</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <h2>Nova Peça no Estoque</h2>
+          <form id="form-estoque">
+            <label>Nome da peça <input type="text" name="nome" required /></label>
+            <label>Preço de venda (R$) <input type="number" step="0.01" name="preco_venda" required /></label>
+            <label>Quantidade <input type="number" name="quantidade" value="1" required /></label>
+            <label>Estoque mínimo <input type="number" name="estoque_minimo" value="1" required /></label>
+            <button type="submit">Adicionar peça</button>
+          </form>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Criar Orçamento / OS</h2>
+        <form id="form-os" class="grid-2">
+          <label>Cliente <select name="cliente_id" id="select-cliente" required></select></label>
+          <label>
+            Status inicial
+            <select name="status">
+              <option value="ORCAMENTO">ORCAMENTO</option>
+              <option value="APROVADO">APROVADO</option>
+              <option value="EM_ANDAMENTO">EM_ANDAMENTO</option>
+            </select>
+          </label>
+          <label>Item / Serviço <input type="text" name="item_descricao" required /></label>
+          <label>
+            Peça do estoque
+            <select name="estoque_id" id="select-estoque">
+              <option value="">Nenhuma</option>
+            </select>
+          </label>
+          <label>Qtd da peça <input type="number" name="qtd_peca" min="1" value="1" /></label>
+          <label>Mão de obra (R$) <input type="number" step="0.01" name="valor_mao_obra" value="0" /></label>
+          <div><button type="submit">Salvar OS</button></div>
+        </form>
+      </div>
+
+      <div class="card">
+        <div class="header-os">
+          <h2 style="margin-bottom:0;">Ordens de Serviço</h2>
+          <label class="inline">
+            <input type="checkbox" id="chk-arquivadas" onchange="carregarTudo(true)" />
+            Mostrar arquivadas
+          </label>
+        </div>
+        <div id="resumo-os" class="resumo-status"></div>
+        <table>
+          <thead>
+            <tr><th>#</th><th>Cliente</th><th>Item</th><th>Total</th><th>Status</th><th>Link</th><th>Ações</th></tr>
+          </thead>
+          <tbody id="lista-os"></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h2>Estoque</h2>
+        <table>
+          <thead>
+            <tr><th>Peça</th><th>Venda</th><th>Saldo</th><th>Situação</th></tr>
+          </thead>
+          <tbody id="lista-estoque"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const TOKEN_KEY = "fluxoos_token";
+    let streamEventos = null;
+    let pollingTimer = null;
+    let ultimoStatusPorId = {};
+
+    const STATUS_META = [
+      { key: "EM_ANDAMENTO", label: "Em andamento" },
+      { key: "APROVADO", label: "Aprovado" },
+      { key: "NAO_APROVADO", label: "Não aprovado" },
+      { key: "ORCAMENTO", label: "Orçamento" },
+      { key: "PRONTO", label: "Pronto" },
+      { key: "ENTREGUE", label: "Entregue" },
+      { key: "CANCELADO", label: "Cancelado" },
+    ];
+
+    const getToken = () => localStorage.getItem(TOKEN_KEY);
+
+    function setToken(t) {
+      localStorage.setItem(TOKEN_KEY, t);
+      atualizarAuth();
+    }
+
+    function sair() {
+      localStorage.removeItem(TOKEN_KEY);
+      ultimoStatusPorId = {};
+      pararSincronizacao();
+      atualizarAuth();
+    }
+
+    function conectarStream() {
+      if (streamEventos) {
+        streamEventos.close();
+        streamEventos = null;
+      }
+      const token = getToken();
+      if (!token) return;
+
+      streamEventos = new EventSource("/eventos?token=" + encodeURIComponent(token));
+      streamEventos.onmessage = (event) => {
+        try {
+          const dados = JSON.parse(event.data);
+          if (dados.tipo === "ORCAMENTO_APROVADO" || dados.tipo === "OS_ATUALIZADA") {
+            carregarTudo(true);
+          }
+        } catch {}
+      };
+      streamEventos.onerror = () => {
+        setTimeout(() => {
+          if (getToken()) conectarStream();
+        }, 2000);
+      };
+    }
+
+    function iniciarSincronizacao() {
+      pararSincronizacao();
+      conectarStream();
+      pollingTimer = setInterval(() => {
+        if (getToken() && document.visibilityState === "visible") {
+          carregarTudo(true);
+        }
+      }, 2000);
+    }
+
+    function pararSincronizacao() {
+      if (streamEventos) {
+        streamEventos.close();
+        streamEventos = null;
+      }
+      if (pollingTimer) {
+        clearInterval(pollingTimer);
+        pollingTimer = null;
+      }
+    }
+
+    async function api(url, opts = {}) {
+      const headers = {
+        "Content-Type": "application/json",
+        ...(opts.headers || {}),
+        ...(getToken() ? { Authorization: "Bearer " + getToken() } : {}),
+      };
+      const res = await fetch(url, { ...opts, headers });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.erro || "Erro na requisição");
+      return data;
+    }
+
+    function atualizarAuth() {
+      const logado = Boolean(getToken());
+      document.getElementById("box-auth").classList.toggle("hidden", logado);
+      document.getElementById("box-painel").classList.toggle("hidden", !logado);
+      document.getElementById("btn-sair").classList.toggle("hidden", !logado);
+      document.getElementById("status-sessao").textContent = logado
+        ? "Sessão ativa • Sincronização em tempo real"
+        : "Não autenticado";
+
+      if (logado) {
+        carregarTudo();
+        iniciarSincronizacao();
+      } else {
+        pararSincronizacao();
+      }
+    }
+
+    document.getElementById("form-login").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        const res = await api("/auth/login", {
+          method: "POST",
+          body: JSON.stringify(Object.fromEntries(new FormData(e.target))),
+        });
+        setToken(res.token);
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+
+    document.getElementById("form-registro").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        const res = await api("/auth/registrar", {
+          method: "POST",
+          body: JSON.stringify(Object.fromEntries(new FormData(e.target))),
+        });
+        setToken(res.token);
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+
+    document.getElementById("form-cliente").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        await api("/clientes", {
+          method: "POST",
+          body: JSON.stringify(Object.fromEntries(new FormData(e.target))),
+        });
+        e.target.reset();
+        await carregarTudo();
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+
+    document.getElementById("form-estoque").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        await api("/estoque", {
+          method: "POST",
+          body: JSON.stringify(Object.fromEntries(new FormData(e.target))),
+        });
+        e.target.reset();
+        await carregarTudo();
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+
+    document.getElementById("form-os").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        const fd = new FormData(e.target);
+        const estId = fd.get("estoque_id");
+        const payload = {
+          cliente_id: Number(fd.get("cliente_id")),
+          status: fd.get("status"),
+          item_descricao: fd.get("item_descricao"),
+          valor_mao_obra: Number(fd.get("valor_mao_obra") || 0),
+          pecas: estId
+            ? [{ estoque_id: Number(estId), quantidade: Number(fd.get("qtd_peca") || 1) }]
+            : [],
+        };
+        await api("/os", { method: "POST", body: JSON.stringify(payload) });
+        e.target.reset();
+        await carregarTudo();
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+
+    async function alterarStatus(id, status) {
+      try {
+        await api("/os/" + id + "/status", {
+          method: "PATCH",
+          body: JSON.stringify({ status }),
+        });
+        await carregarTudo();
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    async function alternarArquivar(id, arquivar) {
+      try {
+        await api("/os/" + id + "/arquivar", {
+          method: "PATCH",
+          body: JSON.stringify({ arquivada: arquivar }),
+        });
+        await carregarTudo();
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    async function excluirOs(id) {
+      if (!confirm("Excluir a OS #" + id + " permanentemente?")) return;
+      try {
+        await api("/os/" + id, { method: "DELETE" });
+        delete ultimoStatusPorId[id];
+        await carregarTudo();
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    function renderizarResumoStatus(todasOrdens) {
+      const contagens = {};
+      STATUS_META.forEach((s) => {
+        contagens[s.key] = 0;
+      });
+
+      let totalArquivadas = 0;
+      todasOrdens.forEach((os) => {
+        if (os.arquivada) {
+          totalArquivadas += 1;
+        } else if (contagens[os.status] !== undefined) {
+          contagens[os.status] += 1;
+        }
+      });
+
+      const badgesStatus = STATUS_META.map(
+        (s) =>
+          `<span class="badge st-${s.key}">${s.label}: ${contagens[s.key]}</span>`
+      ).join("");
+
+      const badgeArquivadas = `<span class="badge st-ARQUIVADA">Arquivadas: ${totalArquivadas}</span>`;
+
+      document.getElementById("resumo-os").innerHTML = badgesStatus + badgeArquivadas;
+    }
+
+    async function carregarTudo(silencioso = false) {
+      try {
+        const mostrarArquivadas = document.getElementById("chk-arquivadas").checked;
+        const [clientes, estoque, todasOrdens] = await Promise.all([
+          api("/clientes"),
+          api("/estoque"),
+          api("/os?arquivadas=1"),
+        ]);
+
+        const selectCliente = document.getElementById("select-cliente");
+        const clienteSelecionado = selectCliente.value;
+        selectCliente.innerHTML = clientes
+          .map((c) => `<option value="${c.id}">${c.nome}</option>`)
+          .join("");
+        if (clienteSelecionado) selectCliente.value = clienteSelecionado;
+
+        const selectEstoque = document.getElementById("select-estoque");
+        const estoqueSelecionado = selectEstoque.value;
+        selectEstoque.innerHTML =
+          `<option value="">Nenhuma</option>` +
+          estoque
+            .map((i) => `<option value="${i.id}">${i.nome} (Saldo: ${i.quantidade})</option>`)
+            .join("");
+        if (estoqueSelecionado) selectEstoque.value = estoqueSelecionado;
+
+        document.getElementById("lista-estoque").innerHTML = estoque
+          .map(
+            (i) => `
+          <tr>
+            <td>${i.nome}</td>
+            <td>R$ ${Number(i.preco_venda).toFixed(2)}</td>
+            <td>${i.quantidade}</td>
+            <td>${i.alerta_baixo ? "Estoque baixo" : "OK"}</td>
+          </tr>`
+          )
+          .join("");
+
+        renderizarResumoStatus(todasOrdens);
+
+        const ordensVisiveis = mostrarArquivadas
+          ? todasOrdens
+          : todasOrdens.filter((os) => !os.arquivada);
+
+        const novasAprovacoes = new Set();
+        ordensVisiveis.forEach((os) => {
+          const anterior = ultimoStatusPorId[os.id];
+          if (anterior && anterior !== os.status && os.status === "APROVADO") {
+            novasAprovacoes.add(os.id);
+          }
+          ultimoStatusPorId[os.id] = os.status;
+        });
+
+        document.getElementById("lista-os").innerHTML = ordensVisiveis
+          .map((os) => {
+            const destaque = novasAprovacoes.has(os.id) ? "aprovado-flash" : "";
+            const textoArquivar = os.arquivada ? "Restaurar" : "Arquivar";
+            const proximoArquivar = os.arquivada ? "false" : "true";
+
+            return `
+          <tr id="os-row-${os.id}" class="${destaque}">
+            <td>#${os.id}</td>
+            <td>${os.cliente_nome}</td>
+            <td>${os.item_descricao}</td>
+            <td>R$ ${Number(os.valor_total).toFixed(2)}</td>
+            <td>
+              <select id="status-os-${os.id}" class="status-select st-${os.status}" onchange="alterarStatus(${os.id}, this.value)">
+                ${STATUS_META.map(
+                  (s) =>
+                    `<option value="${s.key}" ${os.status === s.key ? "selected" : ""}>${s.key}</option>`
+                ).join("")}
+              </select>
+            </td>
+            <td><a href="/os-cliente/${os.token_publico}" target="_blank">Abrir link</a></td>
+            <td>
+              <div class="acoes-os">
+                <button class="btn-arquivar" onclick="alternarArquivar(${os.id}, ${proximoArquivar})">${textoArquivar}</button>
+                <button class="btn-excluir" onclick="excluirOs(${os.id})">Excluir</button>
+              </div>
+            </td>
+          </tr>`;
+          })
+          .join("");
+
+        novasAprovacoes.forEach((id) => {
+          setTimeout(() => {
+            const row = document.getElementById("os-row-" + id);
+            if (row) row.classList.remove("aprovado-flash");
+          }, 1800);
+        });
+      } catch (err) {
+        if (!silencioso) alert(err.message);
+      }
+    }
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible" && getToken()) {
+        carregarTudo(true);
+      }
+    });
+
+    atualizarAuth();
+  </script>
+</body>
+</html>

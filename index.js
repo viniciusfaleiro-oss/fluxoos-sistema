@@ -1,0 +1,614 @@
+const express = require("express");
+const cors = require("cors");
+const path = require("path");
+const bcrypt = require("bcryptjs");
+const jwt = require("jsonwebtoken");
+const crypto = require("crypto");
+const { conectarBanco } = require("./database");
+
+const app = express();
+app.use(cors());
+app.use(express.json());
+app.use(express.static(path.join(__dirname, "public")));
+
+app.get("/", (req, res) => {
+  res.redirect("/painel.html");
+});
+
+const JWT_SECRET = process.env.JWT_SECRET || "segredo_local_trocar_em_producao";
+let db;
+
+// ==========================================
+// EVENTOS EM TEMPO REAL (SSE)
+// ==========================================
+
+const clientesSSE = [];
+
+app.get("/eventos", (req, res) => {
+  const token = req.query.token;
+  if (!token) return res.status(401).end();
+
+  let payload;
+  try {
+    payload = jwt.verify(token, JWT_SECRET);
+  } catch {
+    return res.status(401).end();
+  }
+
+  res.setHeader("Content-Type", "text/event-stream");
+  res.setHeader("Cache-Control", "no-cache");
+  res.setHeader("Connection", "keep-alive");
+
+  const cliente = { empresa_id: payload.empresa_id, res };
+  clientesSSE.push(cliente);
+
+  req.on("close", () => {
+    const idx = clientesSSE.indexOf(cliente);
+    if (idx !== -1) clientesSSE.splice(idx, 1);
+  });
+});
+
+function notificarEmpresa(empresaId, payload) {
+  clientesSSE
+    .filter((c) => c.empresa_id === empresaId)
+    .forEach((c) => {
+      c.res.write(`data: ${JSON.stringify(payload)}\n\n`);
+    });
+}
+
+function autenticar(req, res, next) {
+  const authHeader = req.headers.authorization;
+  if (!authHeader) {
+    return res.status(401).json({ erro: "Token não fornecido." });
+  }
+
+  const [, token] = authHeader.split(" ");
+  try {
+    const payload = jwt.verify(token, JWT_SECRET);
+    req.usuario = payload;
+    next();
+  } catch {
+    return res.status(401).json({ erro: "Token inválido ou expirado." });
+  }
+}
+
+// ==========================================
+// 1. CADASTRO DE EMPRESA E LOGIN (SAAS)
+// ==========================================
+
+app.post("/auth/registrar", async (req, res) => {
+  try {
+    const { nome_empresa, telefone_empresa, nome_usuario, email, senha } = req.body;
+    if (!nome_empresa || !nome_usuario || !email || !senha) {
+      return res.status(400).json({ erro: "Preencha todos os campos obrigatórios." });
+    }
+
+    const senhaHash = await bcrypt.hash(senha, 10);
+
+    const empResult = await db.run(
+      "INSERT INTO empresas (nome, telefone) VALUES (?, ?)",
+      [nome_empresa, telefone_empresa || null]
+    );
+
+    const userResult = await db.run(
+      "INSERT INTO usuarios (empresa_id, nome, email, senha_hash) VALUES (?, ?, ?, ?)",
+      [empResult.lastID, nome_usuario, email.toLowerCase().trim(), senhaHash]
+    );
+
+    const token = jwt.sign(
+      { id: userResult.lastID, empresa_id: empResult.lastID, nome: nome_usuario },
+      JWT_SECRET,
+      { expiresIn: "7d" }
+    );
+
+    res.status(201).json({ mensagem: "Conta criada com sucesso!", token });
+  } catch (err) {
+    if (String(err.message).includes("UNIQUE")) {
+      return res.status(400).json({ erro: "Este e-mail já está cadastrado." });
+    }
+    res.status(500).json({ erro: "Erro ao criar conta." });
+  }
+});
+
+app.post("/auth/login", async (req, res) => {
+  const { email, senha } = req.body;
+  const usuario = await db.get("SELECT * FROM usuarios WHERE email = ?", [
+    String(email || "").toLowerCase().trim(),
+  ]);
+
+  if (!usuario || !(await bcrypt.compare(senha || "", usuario.senha_hash))) {
+    return res.status(401).json({ erro: "E-mail ou senha inválidos." });
+  }
+
+  const token = jwt.sign(
+    { id: usuario.id, empresa_id: usuario.empresa_id, nome: usuario.nome },
+    JWT_SECRET,
+    { expiresIn: "7d" }
+  );
+
+  res.json({
+    token,
+    usuario: { id: usuario.id, nome: usuario.nome, empresa_id: usuario.empresa_id },
+  });
+});
+
+// ==========================================
+// 2. CLIENTES
+// ==========================================
+
+app.post("/clientes", autenticar, async (req, res) => {
+  const { nome, telefone, documento } = req.body;
+  if (!nome) return res.status(400).json({ erro: "Nome do cliente é obrigatório." });
+
+  const result = await db.run(
+    "INSERT INTO clientes (empresa_id, nome, telefone, documento) VALUES (?, ?, ?, ?)",
+    [req.usuario.empresa_id, nome, telefone || null, documento || null]
+  );
+
+  res.status(201).json({ id: result.lastID, nome, telefone, documento });
+});
+
+app.get("/clientes", autenticar, async (req, res) => {
+  const lista = await db.all(
+    "SELECT * FROM clientes WHERE empresa_id = ? ORDER BY id DESC",
+    [req.usuario.empresa_id]
+  );
+  res.json(lista);
+});
+
+// ==========================================
+// 3. CONTROLE DE ESTOQUE
+// ==========================================
+
+app.post("/estoque", autenticar, async (req, res) => {
+  const { nome, codigo, preco_custo, preco_venda, quantidade, estoque_minimo } = req.body;
+  if (!nome || preco_venda === undefined) {
+    return res.status(400).json({ erro: "Nome e preço de venda são obrigatórios." });
+  }
+
+  const result = await db.run(
+    `INSERT INTO estoque (empresa_id, nome, codigo, preco_custo, preco_venda, quantidade, estoque_minimo)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    [
+      req.usuario.empresa_id,
+      nome,
+      codigo || null,
+      Number(preco_custo || 0),
+      Number(preco_venda),
+      Number(quantidade || 0),
+      Number(estoque_minimo || 1),
+    ]
+  );
+
+  res.status(201).json({ id: result.lastID, mensagem: "Item adicionado ao estoque." });
+});
+
+app.get("/estoque", autenticar, async (req, res) => {
+  const itens = await db.all(
+    "SELECT * FROM estoque WHERE empresa_id = ? ORDER BY nome ASC",
+    [req.usuario.empresa_id]
+  );
+
+  const comAlerta = itens.map((item) => ({
+    ...item,
+    alerta_baixo: item.quantidade <= item.estoque_minimo,
+  }));
+
+  res.json(comAlerta);
+});
+
+// ==========================================
+// 4. ORÇAMENTOS E ORDENS DE SERVIÇO (OS)
+// ==========================================
+
+app.post("/os", autenticar, async (req, res) => {
+  const {
+    cliente_id,
+    item_descricao,
+    identificador,
+    defeito_relatado,
+    valor_mao_obra,
+    pecas,
+    status,
+  } = req.body;
+  const empresaId = req.usuario.empresa_id;
+
+  if (!cliente_id || !item_descricao) {
+    return res
+      .status(400)
+      .json({ erro: "Cliente e descrição do item/serviço são obrigatórios." });
+  }
+
+  const cliente = await db.get(
+    "SELECT id FROM clientes WHERE id = ? AND empresa_id = ?",
+    [cliente_id, empresaId]
+  );
+  if (!cliente) return res.status(404).json({ erro: "Cliente não encontrado." });
+
+  const listaPecas = Array.isArray(pecas) ? pecas : [];
+  let totalPecas = 0;
+  const pecasValidadas = [];
+
+  for (const p of listaPecas) {
+    const itemEstoque = await db.get(
+      "SELECT * FROM estoque WHERE id = ? AND empresa_id = ?",
+      [p.estoque_id, empresaId]
+    );
+    if (!itemEstoque) {
+      return res
+        .status(400)
+        .json({ erro: `Peça ID ${p.estoque_id} não encontrada no estoque.` });
+    }
+    const qtd = Number(p.quantidade || 1);
+    totalPecas += itemEstoque.preco_venda * qtd;
+    pecasValidadas.push({
+      estoque_id: itemEstoque.id,
+      quantidade: qtd,
+      preco_unitario: itemEstoque.preco_venda,
+    });
+  }
+
+  const maoObra = Number(valor_mao_obra || 0);
+  const valorTotal = totalPecas + maoObra;
+  const statusInicial = status || "ORCAMENTO";
+  const tokenPublico = crypto.randomBytes(6).toString("hex");
+
+  const osResult = await db.run(
+    `INSERT INTO ordens_servico
+     (empresa_id, cliente_id, item_descricao, identificador, defeito_relatado, status, valor_mao_obra, valor_total, token_publico)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      empresaId,
+      cliente_id,
+      item_descricao,
+      identificador || null,
+      defeito_relatado || null,
+      statusInicial,
+      maoObra,
+      valorTotal,
+      tokenPublico,
+    ]
+  );
+
+  const osId = osResult.lastID;
+
+  for (const pv of pecasValidadas) {
+    await db.run(
+      "INSERT INTO os_pecas (os_id, estoque_id, quantidade, preco_unitario) VALUES (?, ?, ?, ?)",
+      [osId, pv.estoque_id, pv.quantidade, pv.preco_unitario]
+    );
+  }
+
+  if (["APROVADO", "EM_ANDAMENTO", "PRONTO", "ENTREGUE"].includes(statusInicial)) {
+    for (const pv of pecasValidadas) {
+      await db.run("UPDATE estoque SET quantidade = quantidade - ? WHERE id = ?", [
+        pv.quantidade,
+        pv.estoque_id,
+      ]);
+    }
+    await db.run("UPDATE ordens_servico SET estoque_baixado = 1 WHERE id = ?", [osId]);
+  }
+
+  res.status(201).json({
+    id: osId,
+    status: statusInicial,
+    valor_total: valorTotal,
+    token_publico: tokenPublico,
+    link_acompanhamento: `/os-cliente/${tokenPublico}`,
+    api_publica: `/publico/os/${tokenPublico}`,
+  });
+});
+
+app.get("/os", autenticar, async (req, res) => {
+  const incluirArquivadas = req.query.arquivadas === "1";
+  const filtroArquivada = incluirArquivadas ? "" : "AND os.arquivada = 0";
+
+  const lista = await db.all(
+    `SELECT os.*, c.nome AS cliente_nome, c.telefone AS cliente_telefone
+     FROM ordens_servico os
+     JOIN clientes c ON c.id = os.cliente_id
+     WHERE os.empresa_id = ? ${filtroArquivada}
+     ORDER BY os.id DESC`,
+    [req.usuario.empresa_id]
+  );
+  res.json(lista);
+});
+
+app.patch("/os/:id/status", autenticar, async (req, res) => {
+  const { status } = req.body;
+  const permitidos = [
+    "ORCAMENTO",
+    "APROVADO",
+    "NAO_APROVADO",
+    "EM_ANDAMENTO",
+    "PRONTO",
+    "ENTREGUE",
+    "CANCELADO",
+  ];
+  if (!permitidos.includes(status)) {
+    return res.status(400).json({ erro: "Status inválido." });
+  }
+
+  const os = await db.get(
+    "SELECT * FROM ordens_servico WHERE id = ? AND empresa_id = ?",
+    [req.params.id, req.usuario.empresa_id]
+  );
+  if (!os) return res.status(404).json({ erro: "OS não encontrada." });
+
+  const pecas = await db.all("SELECT * FROM os_pecas WHERE os_id = ?", [os.id]);
+
+  if (
+    ["APROVADO", "EM_ANDAMENTO", "PRONTO", "ENTREGUE"].includes(status) &&
+    os.estoque_baixado === 0
+  ) {
+    for (const p of pecas) {
+      await db.run("UPDATE estoque SET quantidade = quantidade - ? WHERE id = ?", [
+        p.quantidade,
+        p.estoque_id,
+      ]);
+    }
+    await db.run("UPDATE ordens_servico SET estoque_baixado = 1 WHERE id = ?", [os.id]);
+  }
+
+  if (["CANCELADO", "NAO_APROVADO"].includes(status) && os.estoque_baixado === 1) {
+    for (const p of pecas) {
+      await db.run("UPDATE estoque SET quantidade = quantidade + ? WHERE id = ?", [
+        p.quantidade,
+        p.estoque_id,
+      ]);
+    }
+    await db.run("UPDATE ordens_servico SET estoque_baixado = 0 WHERE id = ?", [os.id]);
+  }
+
+  await db.run(
+    "UPDATE ordens_servico SET status = ?, atualizado_em = CURRENT_TIMESTAMP WHERE id = ?",
+    [status, os.id]
+  );
+
+  notificarEmpresa(os.empresa_id, {
+    tipo: status === "APROVADO" ? "ORCAMENTO_APROVADO" : "OS_ATUALIZADA",
+    osId: os.id,
+    status,
+  });
+
+  res.json({ mensagem: `Status atualizado para ${status}.` });
+});
+
+app.patch("/os/:id/arquivar", autenticar, async (req, res) => {
+  const arquivada = req.body.arquivada === false || req.body.arquivada === 0 ? 0 : 1;
+
+  const os = await db.get(
+    "SELECT * FROM ordens_servico WHERE id = ? AND empresa_id = ?",
+    [req.params.id, req.usuario.empresa_id]
+  );
+  if (!os) return res.status(404).json({ erro: "OS não encontrada." });
+
+  await db.run(
+    "UPDATE ordens_servico SET arquivada = ?, atualizado_em = CURRENT_TIMESTAMP WHERE id = ?",
+    [arquivada, os.id]
+  );
+
+  notificarEmpresa(os.empresa_id, { tipo: "OS_ATUALIZADA", osId: os.id, arquivada });
+
+  res.json({
+    mensagem: arquivada ? "Ordem arquivada." : "Ordem restaurada.",
+    arquivada,
+  });
+});
+
+app.delete("/os/:id", autenticar, async (req, res) => {
+  const os = await db.get(
+    "SELECT * FROM ordens_servico WHERE id = ? AND empresa_id = ?",
+    [req.params.id, req.usuario.empresa_id]
+  );
+  if (!os) return res.status(404).json({ erro: "OS não encontrada." });
+
+  const pecas = await db.all("SELECT * FROM os_pecas WHERE os_id = ?", [os.id]);
+  if (os.estoque_baixado === 1) {
+    for (const p of pecas) {
+      await db.run("UPDATE estoque SET quantidade = quantidade + ? WHERE id = ?", [
+        p.quantidade,
+        p.estoque_id,
+      ]);
+    }
+  }
+
+  await db.run("DELETE FROM ordens_servico WHERE id = ? AND empresa_id = ?", [
+    os.id,
+    req.usuario.empresa_id,
+  ]);
+
+  notificarEmpresa(os.empresa_id, { tipo: "OS_ATUALIZADA", osId: os.id, excluida: true });
+
+  res.json({ mensagem: "Ordem excluída com sucesso." });
+});
+
+// ==========================================
+// 5. PORTAL PÚBLICO DO CLIENTE (API + TELA)
+// ==========================================
+
+app.get("/publico/os/:token", async (req, res) => {
+  const os = await db.get(
+    `SELECT os.id, os.item_descricao, os.identificador, os.defeito_relatado, os.status,
+            os.valor_mao_obra, os.valor_total, os.criado_em, os.atualizado_em,
+            c.nome AS cliente_nome, e.nome AS empresa_nome, e.telefone AS empresa_telefone
+     FROM ordens_servico os
+     JOIN clientes c ON c.id = os.cliente_id
+     JOIN empresas e ON e.id = os.empresa_id
+     WHERE os.token_publico = ?`,
+    [req.params.token]
+  );
+
+  if (!os) return res.status(404).json({ erro: "Ordem de serviço não encontrada." });
+
+  const pecas = await db.all(
+    `SELECT op.quantidade, op.preco_unitario, est.nome
+     FROM os_pecas op
+     JOIN estoque est ON est.id = op.estoque_id
+     WHERE op.os_id = ?`,
+    [os.id]
+  );
+
+  res.json({ ...os, pecas });
+});
+
+app.post("/publico/os/:token/aprovar", async (req, res) => {
+  const os = await db.get("SELECT * FROM ordens_servico WHERE token_publico = ?", [
+    req.params.token,
+  ]);
+  if (!os) return res.status(404).json({ erro: "Orçamento não encontrado." });
+  if (os.status !== "ORCAMENTO") {
+    return res
+      .status(400)
+      .json({ erro: "Este orçamento já recebeu resposta ou foi finalizado." });
+  }
+
+  const pecas = await db.all("SELECT * FROM os_pecas WHERE os_id = ?", [os.id]);
+  if (os.estoque_baixado === 0) {
+    for (const p of pecas) {
+      await db.run("UPDATE estoque SET quantidade = quantidade - ? WHERE id = ?", [
+        p.quantidade,
+        p.estoque_id,
+      ]);
+    }
+  }
+
+  await db.run(
+    "UPDATE ordens_servico SET status = 'APROVADO', estoque_baixado = 1, atualizado_em = CURRENT_TIMESTAMP WHERE id = ?",
+    [os.id]
+  );
+
+  notificarEmpresa(os.empresa_id, {
+    tipo: "ORCAMENTO_APROVADO",
+    osId: os.id,
+    status: "APROVADO",
+  });
+
+  res.json({
+    mensagem: "Orçamento aprovado! A empresa já foi notificada para iniciar o serviço.",
+  });
+});
+
+app.post("/publico/os/:token/rejeitar", async (req, res) => {
+  const os = await db.get("SELECT * FROM ordens_servico WHERE token_publico = ?", [
+    req.params.token,
+  ]);
+  if (!os) return res.status(404).json({ erro: "Orçamento não encontrado." });
+  if (os.status !== "ORCAMENTO") {
+    return res
+      .status(400)
+      .json({ erro: "Este orçamento já recebeu resposta ou foi finalizado." });
+  }
+
+  await db.run(
+    "UPDATE ordens_servico SET status = 'NAO_APROVADO', atualizado_em = CURRENT_TIMESTAMP WHERE id = ?",
+    [os.id]
+  );
+
+  notificarEmpresa(os.empresa_id, {
+    tipo: "OS_ATUALIZADA",
+    osId: os.id,
+    status: "NAO_APROVADO",
+  });
+
+  res.json({
+    mensagem: "Resposta registrada como Não Aprovado. A empresa foi notificada.",
+  });
+});
+
+app.get("/os-cliente/:token", (req, res) => {
+  const token = String(req.params.token || "").replace(/[^a-zA-Z0-9_-]/g, "");
+  const html = String.raw`<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Acompanhamento de Serviço</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #f1f5f9; color: #0f172a; margin: 0; padding: 20px; }
+    .box { max-width: 520px; margin: 0 auto; background: #fff; border-radius: 12px; padding: 24px; border: 1px solid #e2e8f0; }
+    .status { display: inline-block; padding: 6px 12px; border-radius: 999px; font-weight: 700; font-size: 0.85rem; background: #eff6ff; color: #1d4ed8; margin-bottom: 14px; }
+    .linha { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #f1f5f9; gap: 12px; }
+    .total { font-size: 1.2rem; font-weight: 800; padding-top: 14px; display: flex; justify-content: space-between; }
+    .acoes { display: flex; flex-direction: column; gap: 10px; margin-top: 18px; }
+    button { width: 100%; padding: 14px; border: 0; border-radius: 8px; background: #1d4ed8; color: #fff; font-size: 1rem; font-weight: 700; cursor: pointer; }
+    button.btn-rejeitar { background: #dc2626; }
+    button:disabled { background: #94a3b8; cursor: default; }
+    .msg { margin-top: 12px; font-weight: 600; color: #0f172a; }
+  </style>
+</head>
+<body>
+  <div class="box" id="app">Carregando dados do atendimento...</div>
+  <script>
+    const token = "__TOKEN__";
+
+    async function carregar() {
+      const el = document.getElementById("app");
+      try {
+        const res = await fetch("/publico/os/" + encodeURIComponent(token));
+        const dados = await res.json();
+
+        if (!res.ok) {
+          el.innerHTML = "<h2>Registro não encontrado</h2><p>" + (dados.erro || "") + "</p>";
+          return;
+        }
+
+        const pecasHtml = (dados.pecas || []).map(function (p) {
+          const subtotal = (Number(p.quantidade) * Number(p.preco_unitario)).toFixed(2);
+          return "<div class='linha'><span>" + p.nome + " (" + p.quantidade + "x)</span><strong>R$ " + subtotal + "</strong></div>";
+        }).join("");
+
+        const botoesOrcamento = dados.status === "ORCAMENTO"
+          ? "<div class='acoes'>" +
+              "<button id='btnAprovar' onclick='responder(\"aprovar\")'>Aprovar Orçamento</button>" +
+              "<button id='btnRejeitar' class='btn-rejeitar' onclick='responder(\"rejeitar\")'>Não Aprovado</button>" +
+            "</div>"
+          : "<p class='msg'>Status atual: " + dados.status + "</p>";
+
+        el.innerHTML =
+          "<div class='status'>Status: " + dados.status + "</div>" +
+          "<h2 style='margin:0 0 6px'>" + dados.empresa_nome + "</h2>" +
+          "<p style='margin:0 0 16px;color:#475569'>Cliente: " + dados.cliente_nome + "</p>" +
+          "<div class='linha'><strong>Item / Serviço</strong><span>" + dados.item_descricao + "</span></div>" +
+          (dados.identificador ? "<div class='linha'><strong>Identificação</strong><span>" + dados.identificador + "</span></div>" : "") +
+          (dados.defeito_relatado ? "<div class='linha'><strong>Relato</strong><span>" + dados.defeito_relatado + "</span></div>" : "") +
+          pecasHtml +
+          "<div class='linha'><span>Mão de obra</span><strong>R$ " + Number(dados.valor_mao_obra).toFixed(2) + "</strong></div>" +
+          "<div class='total'><span>Total</span><span>R$ " + Number(dados.valor_total).toFixed(2) + "</span></div>" +
+          botoesOrcamento +
+          "<div id='feedback' class='msg'></div>";
+      } catch (err) {
+        el.innerHTML = "<h2>Erro ao carregar</h2><p>" + err.message + "</p>";
+      }
+    }
+
+    async function responder(acao) {
+      const b1 = document.getElementById("btnAprovar");
+      const b2 = document.getElementById("btnRejeitar");
+      if (b1) b1.disabled = true;
+      if (b2) b2.disabled = true;
+
+      const res = await fetch("/publico/os/" + encodeURIComponent(token) + "/" + acao, {
+        method: "POST"
+      });
+      const out = await res.json();
+      await carregar();
+      const fb = document.getElementById("feedback");
+      if (fb) fb.textContent = out.mensagem || out.erro || "";
+    }
+
+    carregar();
+  </script>
+</body>
+</html>`;
+
+  res.type("html").send(html.replace("__TOKEN__", token));
+});
+
+conectarBanco().then((conexao) => {
+  db = conexao;
+  const PORT = process.env.PORT || 3000;
+  app.listen(PORT, () => {
+    console.log(`API FluxoOS rodando em http://localhost:${PORT}`);
+  });
+});
