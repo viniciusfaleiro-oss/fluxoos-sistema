@@ -1,4 +1,5 @@
 const express = require("express");
+const { rateLimit } = require("express-rate-limit");
 const cors = require("cors");
 const path = require("path");
 const bcrypt = require("bcryptjs");
@@ -7,6 +8,28 @@ const crypto = require("crypto");
 const { conectarBanco } = require("./database");
 
 const app = express();
+app.set("trust proxy", 1);
+
+const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  skipSuccessfulRequests: true,
+  message: {
+    erro: "Muitas tentativas de login. Tente novamente em 15 minutos."
+  }
+});
+
+const registroLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    erro: "Limite de cadastros atingido. Tente novamente em uma hora."
+  }
+});
 app.use(cors());
 app.use(express.json());
 app.use(express.static(path.join(__dirname, "public")));
@@ -15,8 +38,11 @@ app.get("/", (req, res) => {
   res.redirect("/painel.html");
 });
 
-const JWT_SECRET = process.env.JWT_SECRET || "segredo_local_trocar_em_producao";
-let db;
+const JWT_SECRET = process.env.JWT_SECRET;
+
+if (!JWT_SECRET || Buffer.byteLength(JWT_SECRET, "utf8") < 32) {
+  throw new Error("JWT_SECRET ausente ou inseguro.");
+}let db;
 
 // ==========================================
 // EVENTOS EM TEMPO REAL (SSE)
@@ -38,11 +64,18 @@ app.get("/eventos", (req, res) => {
   res.setHeader("Content-Type", "text/event-stream");
   res.setHeader("Cache-Control", "no-cache");
   res.setHeader("Connection", "keep-alive");
+  res.flushHeaders();
+res.write(": conectado\n\n");
+
+const heartbeat = setInterval(() => {
+  res.write(": ping\n\n");
+}, 15000);
 
   const cliente = { empresa_id: payload.empresa_id, res };
   clientesSSE.push(cliente);
 
   req.on("close", () => {
+    clearInterval(heartbeat);
     const idx = clientesSSE.indexOf(cliente);
     if (idx !== -1) clientesSSE.splice(idx, 1);
   });
@@ -76,7 +109,7 @@ function autenticar(req, res, next) {
 // 1. CADASTRO DE EMPRESA E LOGIN (SAAS)
 // ==========================================
 
-app.post("/auth/registrar", async (req, res) => {
+app.post("/auth/registrar", registroLimiter, async (req, res) => {
   try {
     const { nome_empresa, telefone_empresa, nome_usuario, email, senha } = req.body;
     if (!nome_empresa || !nome_usuario || !email || !senha) {
@@ -110,7 +143,7 @@ app.post("/auth/registrar", async (req, res) => {
   }
 });
 
-app.post("/auth/login", async (req, res) => {
+app.post("/auth/login", loginLimiter, async (req, res) => {
   const { email, senha } = req.body;
   const usuario = await db.get("SELECT * FROM usuarios WHERE email = ?", [
     String(email || "").toLowerCase().trim(),
@@ -161,26 +194,64 @@ app.get("/clientes", autenticar, async (req, res) => {
 // ==========================================
 
 app.post("/estoque", autenticar, async (req, res) => {
-  const { nome, codigo, preco_custo, preco_venda, quantidade, estoque_minimo } = req.body;
-  if (!nome || preco_venda === undefined) {
-    return res.status(400).json({ erro: "Nome e preço de venda são obrigatórios." });
+  const {
+    nome,
+    codigo,
+    preco_custo,
+    preco_venda,
+    quantidade,
+    estoque_minimo
+  } = req.body;
+
+  if (typeof nome !== "string" || !nome.trim()) {
+    return res.status(400).json({
+      erro: "Nome do produto é obrigatório."
+    });
+  }
+
+  const custo = Number(preco_custo ?? 0);
+  const venda = Number(preco_venda);
+  const saldo = Number(quantidade ?? 0);
+  const minimo = Number(estoque_minimo ?? 1);
+
+  if (
+    preco_venda === undefined ||
+    preco_venda === null ||
+    preco_venda === "" ||
+    !Number.isFinite(custo) ||
+    !Number.isFinite(venda) ||
+    custo < 0 ||
+    venda < 0 ||
+    !Number.isInteger(saldo) ||
+    !Number.isInteger(minimo) ||
+    saldo < 0 ||
+    minimo < 0
+  ) {
+    return res.status(400).json({
+      erro: "Preços e quantidades inválidos."
+    });
   }
 
   const result = await db.run(
-    `INSERT INTO estoque (empresa_id, nome, codigo, preco_custo, preco_venda, quantidade, estoque_minimo)
+    `INSERT INTO estoque
+     (empresa_id, nome, codigo, preco_custo,
+      preco_venda, quantidade, estoque_minimo)
      VALUES (?, ?, ?, ?, ?, ?, ?)`,
     [
       req.usuario.empresa_id,
-      nome,
+      nome.trim(),
       codigo || null,
-      Number(preco_custo || 0),
-      Number(preco_venda),
-      Number(quantidade || 0),
-      Number(estoque_minimo || 1),
+      custo,
+      venda,
+      saldo,
+      minimo
     ]
   );
 
-  res.status(201).json({ id: result.lastID, mensagem: "Item adicionado ao estoque." });
+  res.status(201).json({
+    id: result.lastID,
+    mensagem: "Item adicionado ao estoque."
+  });
 });
 
 app.get("/estoque", autenticar, async (req, res) => {
@@ -196,6 +267,7 @@ app.get("/estoque", autenticar, async (req, res) => {
 
   res.json(comAlerta);
 });
+
 
 // ==========================================
 // 4. ORÇAMENTOS E ORDENS DE SERVIÇO (OS)
@@ -306,7 +378,7 @@ app.get("/os", autenticar, async (req, res) => {
   const lista = await db.all(
     `SELECT os.*, c.nome AS cliente_nome, c.telefone AS cliente_telefone
      FROM ordens_servico os
-     JOIN clientes c ON c.id = os.cliente_id
+     JOIN clientes c ON c.id = os.cliente_id AND c.empresa_id = os.empresa_id AND c.empresa_id = os.empresa_id AND c.empresa_id = os.empresa_id AND c.empresa_id = os.empresa_id
      WHERE os.empresa_id = ? ${filtroArquivada}
      ORDER BY os.id DESC`,
     [req.usuario.empresa_id]
@@ -433,7 +505,7 @@ app.get("/publico/os/:token", async (req, res) => {
             os.valor_mao_obra, os.valor_total, os.criado_em, os.atualizado_em,
             c.nome AS cliente_nome, e.nome AS empresa_nome, e.telefone AS empresa_telefone
      FROM ordens_servico os
-     JOIN clientes c ON c.id = os.cliente_id
+     JOIN clientes c ON c.id = os.cliente_id AND c.empresa_id = os.empresa_id AND c.empresa_id = os.empresa_id AND c.empresa_id = os.empresa_id
      JOIN empresas e ON e.id = os.empresa_id
      WHERE os.token_publico = ?`,
     [req.params.token]
@@ -541,7 +613,14 @@ app.get("/os-cliente/:token", (req, res) => {
   <div class="box" id="app">Carregando dados do atendimento...</div>
   <script>
     const token = "__TOKEN__";
-
+    function escapeHTML(valor) {
+  return String(valor ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
     async function carregar() {
       const el = document.getElementById("app");
       try {
@@ -555,7 +634,7 @@ app.get("/os-cliente/:token", (req, res) => {
 
         const pecasHtml = (dados.pecas || []).map(function (p) {
           const subtotal = (Number(p.quantidade) * Number(p.preco_unitario)).toFixed(2);
-          return "<div class='linha'><span>" + p.nome + " (" + p.quantidade + "x)</span><strong>R$ " + subtotal + "</strong></div>";
+          return "<div class='linha'><span>" + escapeHTML(p.nome) + " (" + escapeHTML(p.quantidade) + "x)</span><strong>R$ " + subtotal + "</strong></div>";
         }).join("");
 
         const botoesOrcamento = dados.status === "ORCAMENTO"
@@ -563,22 +642,22 @@ app.get("/os-cliente/:token", (req, res) => {
               "<button id='btnAprovar' onclick='responder(\"aprovar\")'>Aprovar Orçamento</button>" +
               "<button id='btnRejeitar' class='btn-rejeitar' onclick='responder(\"rejeitar\")'>Não Aprovado</button>" +
             "</div>"
-          : "<p class='msg'>Status atual: " + dados.status + "</p>";
+          : "<p class='msg'>Status atual: " + escapeHTML(dados.status) + "</p>";
 
         el.innerHTML =
           "<div class='status'>Status: " + dados.status + "</div>" +
-          "<h2 style='margin:0 0 6px'>" + dados.empresa_nome + "</h2>" +
-          "<p style='margin:0 0 16px;color:#475569'>Cliente: " + dados.cliente_nome + "</p>" +
-          "<div class='linha'><strong>Item / Serviço</strong><span>" + dados.item_descricao + "</span></div>" +
-          (dados.identificador ? "<div class='linha'><strong>Identificação</strong><span>" + dados.identificador + "</span></div>" : "") +
-          (dados.defeito_relatado ? "<div class='linha'><strong>Relato</strong><span>" + dados.defeito_relatado + "</span></div>" : "") +
+          "<h2 style='margin:0 0 6px'>" + escapeHTML(dados.empresa_nome) + "</h2>" +
+          "<p style='margin:0 0 16px;color:#475569'>Cliente: " + escapeHTML(dados.cliente_nome) + "</p>" +
+          "<div class='linha'><strong>Item / Serviço</strong><span>" + escapeHTML(dados.item_descricao) + "</span></div>" +
+          (dados.identificador ? "<div class='linha'><strong>Identificação</strong><span>" + escapeHTML(dados.identificador) + "</span></div>" : "") +
+          (dados.defeito_relatado ? "<div class='linha'><strong>Relato</strong><span>" + escapeHTML(dados.defeito_relatado) + "</span></div>" : "") +
           pecasHtml +
           "<div class='linha'><span>Mão de obra</span><strong>R$ " + Number(dados.valor_mao_obra).toFixed(2) + "</strong></div>" +
           "<div class='total'><span>Total</span><span>R$ " + Number(dados.valor_total).toFixed(2) + "</span></div>" +
           botoesOrcamento +
           "<div id='feedback' class='msg'></div>";
       } catch (err) {
-        el.innerHTML = "<h2>Erro ao carregar</h2><p>" + err.message + "</p>";
+        el.innerHTML = "<h2>Erro ao carregar</h2><p>" + escapeHTML(err.message) + "</p>";
       }
     }
 

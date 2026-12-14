@@ -152,6 +152,14 @@
   </div>
 
   <script>
+    function escapeHTML(valor) {
+  return String(valor ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
     const TOKEN_KEY = "fluxoos_token";
     let streamEventos = null;
     let pollingTimer = null;
@@ -403,7 +411,7 @@
         const selectCliente = document.getElementById("select-cliente");
         const clienteSelecionado = selectCliente.value;
         selectCliente.innerHTML = clientes
-          .map((c) => `<option value="${c.id}">${c.nome}</option>`)
+          .map((c) => `<option value="${c.id}">${escapeHTML(c.nome)}</option>`)
           .join("");
         if (clienteSelecionado) selectCliente.value = clienteSelecionado;
 
@@ -412,7 +420,7 @@
         selectEstoque.innerHTML =
           `<option value="">Nenhuma</option>` +
           estoque
-            .map((i) => `<option value="${i.id}">${i.nome} (Saldo: ${i.quantidade})</option>`)
+            .map((i) => `<option value="${i.id}">${escapeHTML(i.nome)} (Saldo: ${i.quantidade})</option>`)
             .join("");
         if (estoqueSelecionado) selectEstoque.value = estoqueSelecionado;
 
@@ -420,7 +428,7 @@
           .map(
             (i) => `
           <tr>
-            <td>${i.nome}</td>
+            <td>${escapeHTML(i.nome)}</td>
             <td>R$ ${Number(i.preco_venda).toFixed(2)}</td>
             <td>${i.quantidade}</td>
             <td>${i.alerta_baixo ? "Estoque baixo" : "OK"}</td>
@@ -452,18 +460,18 @@
             return `
           <tr id="os-row-${os.id}" class="${destaque}">
             <td>#${os.id}</td>
-            <td>${os.cliente_nome}</td>
-            <td>${os.item_descricao}</td>
+            <td>${escapeHTML(os.cliente_nome)}</td>
+            <td>${escapeHTML(os.item_descricao)}</td>
             <td>R$ ${Number(os.valor_total).toFixed(2)}</td>
             <td>
-              <select id="status-os-${os.id}" class="status-select st-${os.status}" onchange="alterarStatus(${os.id}, this.value)">
+              <select id="status-os-${os.id}" class="status-select st-${escapeHTML(os.status)}" onchange="alterarStatus(${os.id}, this.value)">
                 ${STATUS_META.map(
                   (s) =>
                     `<option value="${s.key}" ${os.status === s.key ? "selected" : ""}>${s.key}</option>`
                 ).join("")}
               </select>
             </td>
-            <td><a href="/os-cliente/${os.token_publico}" target="_blank">Abrir link</a></td>
+            <td><a href="/os-cliente/${encodeURIComponent(os.token_publico)}" target="_blank">Abrir link</a></td>
             <td>
               <div class="acoes-os">
                 <button class="btn-arquivar" onclick="alternarArquivar(${os.id}, ${proximoArquivar})">${textoArquivar}</button>
