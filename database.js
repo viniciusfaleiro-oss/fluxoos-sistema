@@ -1,87 +1,172 @@
-const sqlite3 = require("sqlite3").verbose();
-const { open } = require("sqlite");
+
+const { Pool } = require("pg");
+const fs = require("fs");
+const path = require("path");
 
 async function conectarBanco() {
-  const db = await open({
-    filename: "./fluxoos.db",
-    driver: sqlite3.Database,
+  if (!process.env.DATABASE_URL) {
+    throw new Error("DATABASE_URL não configurada.");
+  }
+
+  const pool = new Pool({
+    connectionString: process.env.DATABASE_URL,
+    ssl: {
+  rejectUnauthorized: true,
+  ca: fs.readFileSync(
+    path.join(__dirname, "supabase-ca.crt"),
+    "utf8"
+  ),
+},
+    max: 5,
+    connectionTimeoutMillis: 10000,
+    idleTimeoutMillis: 30000,
   });
 
-  await db.exec("PRAGMA foreign_keys = ON;");
+  pool.on("error", (err) => {
+    console.error("Erro de conexão PostgreSQL:", err.code);
+  });
 
-  await db.exec(`
-    CREATE TABLE IF NOT EXISTS empresas (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      nome TEXT NOT NULL,
-      telefone TEXT,
-      criado_em DATETIME DEFAULT CURRENT_TIMESTAMP
-    );
+  const client = await pool.connect();
 
-    CREATE TABLE IF NOT EXISTS usuarios (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      empresa_id INTEGER NOT NULL,
-      nome TEXT NOT NULL,
-      email TEXT NOT NULL UNIQUE,
-      senha_hash TEXT NOT NULL,
-      FOREIGN KEY (empresa_id) REFERENCES empresas(id)
-    );
+  try {
+    await client.query("BEGIN");
 
-    CREATE TABLE IF NOT EXISTS clientes (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      empresa_id INTEGER NOT NULL,
-      nome TEXT NOT NULL,
-      telefone TEXT,
-      documento TEXT,
-      FOREIGN KEY (empresa_id) REFERENCES empresas(id)
-    );
+    await client.query(`
+      CREATE SCHEMA IF NOT EXISTS workflow;
+      SET LOCAL search_path TO workflow, pg_catalog;
 
-    CREATE TABLE IF NOT EXISTS estoque (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      empresa_id INTEGER NOT NULL,
-      nome TEXT NOT NULL,
-      codigo TEXT,
-      preco_custo REAL DEFAULT 0,
-      preco_venda REAL NOT NULL,
-      quantidade INTEGER NOT NULL DEFAULT 0,
-      estoque_minimo INTEGER NOT NULL DEFAULT 1,
-      FOREIGN KEY (empresa_id) REFERENCES empresas(id)
-    );
+      CREATE TABLE IF NOT EXISTS empresas (
+        id SERIAL PRIMARY KEY,
+        nome TEXT NOT NULL,
+        telefone TEXT,
+        criado_em TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+      );
 
-    -- Status: 'ORCAMENTO', 'APROVADO', 'NAO_APROVADO', 'EM_ANDAMENTO', 'PRONTO', 'ENTREGUE', 'CANCELADO'
-    CREATE TABLE IF NOT EXISTS ordens_servico (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      empresa_id INTEGER NOT NULL,
-      cliente_id INTEGER NOT NULL,
-      item_descricao TEXT NOT NULL,
-      identificador TEXT,
-      defeito_relatado TEXT,
-      status TEXT NOT NULL DEFAULT 'ORCAMENTO',
-      valor_mao_obra REAL NOT NULL DEFAULT 0,
-      valor_total REAL NOT NULL DEFAULT 0,
-      token_publico TEXT NOT NULL UNIQUE,
-      estoque_baixado INTEGER NOT NULL DEFAULT 0,
-      arquivada INTEGER NOT NULL DEFAULT 0,
-      criado_em DATETIME DEFAULT CURRENT_TIMESTAMP,
-      atualizado_em DATETIME DEFAULT CURRENT_TIMESTAMP,
-      FOREIGN KEY (empresa_id) REFERENCES empresas(id),
-      FOREIGN KEY (cliente_id) REFERENCES clientes(id)
-    );
+      CREATE TABLE IF NOT EXISTS usuarios (
+        id SERIAL PRIMARY KEY,
+        empresa_id INTEGER NOT NULL REFERENCES empresas(id),
+        nome TEXT NOT NULL,
+        email TEXT NOT NULL UNIQUE,
+        senha_hash TEXT NOT NULL
+      );
 
-    CREATE TABLE IF NOT EXISTS os_pecas (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      os_id INTEGER NOT NULL,
-      estoque_id INTEGER NOT NULL,
-      quantidade INTEGER NOT NULL,
-      preco_unitario REAL NOT NULL,
-      FOREIGN KEY (os_id) REFERENCES ordens_servico(id) ON DELETE CASCADE,
-      FOREIGN KEY (estoque_id) REFERENCES estoque(id)
-    );
-  `);
+      CREATE TABLE IF NOT EXISTS clientes (
+        id SERIAL PRIMARY KEY,
+        empresa_id INTEGER NOT NULL REFERENCES empresas(id),
+        nome TEXT NOT NULL,
+        telefone TEXT,
+        documento TEXT
+      );
 
-  const colunas = await db.all("PRAGMA table_info(ordens_servico)");
-  if (!colunas.some((c) => c.name === "arquivada")) {
-    await db.exec("ALTER TABLE ordens_servico ADD COLUMN arquivada INTEGER NOT NULL DEFAULT 0;");
+      CREATE TABLE IF NOT EXISTS estoque (
+        id SERIAL PRIMARY KEY,
+        empresa_id INTEGER NOT NULL REFERENCES empresas(id),
+        nome TEXT NOT NULL,
+        codigo TEXT,
+        preco_custo DOUBLE PRECISION DEFAULT 0,
+        preco_venda DOUBLE PRECISION NOT NULL,
+        quantidade INTEGER NOT NULL DEFAULT 0,
+        estoque_minimo INTEGER NOT NULL DEFAULT 1
+      );
+
+      CREATE TABLE IF NOT EXISTS ordens_servico (
+        id SERIAL PRIMARY KEY,
+        empresa_id INTEGER NOT NULL REFERENCES empresas(id),
+        cliente_id INTEGER NOT NULL REFERENCES clientes(id),
+        item_descricao TEXT NOT NULL,
+        identificador TEXT,
+        defeito_relatado TEXT,
+        status TEXT NOT NULL DEFAULT 'ORCAMENTO',
+        valor_mao_obra DOUBLE PRECISION NOT NULL DEFAULT 0,
+        valor_total DOUBLE PRECISION NOT NULL DEFAULT 0,
+        token_publico TEXT NOT NULL UNIQUE,
+        estoque_baixado INTEGER NOT NULL DEFAULT 0,
+        arquivada INTEGER NOT NULL DEFAULT 0,
+        criado_em TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+        atualizado_em TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+      );
+
+      CREATE TABLE IF NOT EXISTS os_pecas (
+        id SERIAL PRIMARY KEY,
+        os_id INTEGER NOT NULL REFERENCES ordens_servico(id)
+          ON DELETE CASCADE,
+        estoque_id INTEGER NOT NULL REFERENCES estoque(id),
+        quantidade INTEGER NOT NULL,
+        preco_unitario DOUBLE PRECISION NOT NULL
+      );
+
+      ALTER TABLE ordens_servico
+      ADD COLUMN IF NOT EXISTS arquivada INTEGER NOT NULL DEFAULT 0;
+    `);
+
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
   }
+
+  function converterSQL(sql) {
+    let indice = 0;
+    return sql.replace(/\?/g, () => `$${++indice}`);
+  }
+
+  async function consultar(sql, parametros = []) {
+    const conexao = await pool.connect();
+
+    try {
+      await conexao.query(
+        "SET search_path TO workflow, pg_catalog"
+      );
+
+      return await conexao.query(
+        converterSQL(sql),
+        parametros
+      );
+    } finally {
+      conexao.release();
+    }
+  }
+
+  const db = {
+    async get(sql, parametros = []) {
+      const resultado = await consultar(sql, parametros);
+      return resultado.rows[0];
+    },
+
+    async all(sql, parametros = []) {
+      const resultado = await consultar(sql, parametros);
+      return resultado.rows;
+    },
+
+    async run(sql, parametros = []) {
+      let consulta = sql.trim().replace(/;$/, "");
+
+      if (
+        /^INSERT\s+INTO/i.test(consulta) &&
+        !/\bRETURNING\b/i.test(consulta)
+      ) {
+        consulta += " RETURNING id";
+      }
+
+      const resultado = await consultar(
+        consulta,
+        parametros
+      );
+
+      return {
+        lastID: resultado.rows[0]?.id,
+        changes: resultado.rowCount,
+      };
+    },
+
+    async exec(sql) {
+      return consultar(sql);
+    },
+  };
+
+  console.log("WorkFlow conectado ao PostgreSQL.");
 
   return db;
 }
