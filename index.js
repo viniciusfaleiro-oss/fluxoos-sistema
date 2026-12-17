@@ -273,102 +273,252 @@ app.get("/estoque", autenticar, async (req, res) => {
 // 4. ORÇAMENTOS E ORDENS DE SERVIÇO (OS)
 // ==========================================
 
-app.post("/os", autenticar, async (req, res) => {
-  const {
-    cliente_id,
-    item_descricao,
-    identificador,
-    defeito_relatado,
-    valor_mao_obra,
-    pecas,
-    status,
-  } = req.body;
-  const empresaId = req.usuario.empresa_id;
+const STATUS_OS_VALIDOS = [
+  "ORCAMENTO",
+  "APROVADO",
+  "NAO_APROVADO",
+  "EM_ANDAMENTO",
+  "PRONTO",
+  "ENTREGUE",
+  "CANCELADO",
+];
 
-  if (!cliente_id || !item_descricao) {
-    return res
-      .status(400)
-      .json({ erro: "Cliente e descrição do item/serviço são obrigatórios." });
-  }
+const STATUS_COM_BAIXA = [
+  "APROVADO",
+  "EM_ANDAMENTO",
+  "PRONTO",
+  "ENTREGUE",
+];
 
-  const cliente = await db.get(
-    "SELECT id FROM clientes WHERE id = ? AND empresa_id = ?",
-    [cliente_id, empresaId]
-  );
-  if (!cliente) return res.status(404).json({ erro: "Cliente não encontrado." });
+function erroOS(status, mensagem) {
+  const erro = new Error(mensagem);
+  erro.statusOS = status;
+  throw erro;
+}
 
-  const listaPecas = Array.isArray(pecas) ? pecas : [];
-  let totalPecas = 0;
-  const pecasValidadas = [];
-
-  for (const p of listaPecas) {
-    const itemEstoque = await db.get(
-      "SELECT * FROM estoque WHERE id = ? AND empresa_id = ?",
-      [p.estoque_id, empresaId]
-    );
-    if (!itemEstoque) {
-      return res
-        .status(400)
-        .json({ erro: `Peça ID ${p.estoque_id} não encontrada no estoque.` });
-    }
-    const qtd = Number(p.quantidade || 1);
-    totalPecas += itemEstoque.preco_venda * qtd;
-    pecasValidadas.push({
-      estoque_id: itemEstoque.id,
-      quantidade: qtd,
-      preco_unitario: itemEstoque.preco_venda,
+function responderErroOS(res, erro) {
+  if (erro.statusOS) {
+    return res.status(erro.statusOS).json({
+      erro: erro.message,
     });
   }
 
-  const maoObra = Number(valor_mao_obra || 0);
-  const valorTotal = totalPecas + maoObra;
-  const statusInicial = status || "ORCAMENTO";
-  const tokenPublico = crypto.randomBytes(6).toString("hex");
+  console.error("Erro na operação de OS:", erro.code || erro.name);
 
-  const osResult = await db.run(
-    `INSERT INTO ordens_servico
-     (empresa_id, cliente_id, item_descricao, identificador, defeito_relatado, status, valor_mao_obra, valor_total, token_publico)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [
-      empresaId,
-      cliente_id,
-      item_descricao,
-      identificador || null,
-      defeito_relatado || null,
-      statusInicial,
-      maoObra,
-      valorTotal,
-      tokenPublico,
-    ]
+  return res.status(500).json({
+    erro: "Não foi possível concluir a operação.",
+  });
+}
+
+async function ajustarEstoqueOS(tx, empresaId, pecas, baixar) {
+  const lista = [...pecas].sort(
+    (a, b) => a.estoque_id - b.estoque_id
   );
 
-  const osId = osResult.lastID;
-
-  for (const pv of pecasValidadas) {
-    await db.run(
-      "INSERT INTO os_pecas (os_id, estoque_id, quantidade, preco_unitario) VALUES (?, ?, ?, ?)",
-      [osId, pv.estoque_id, pv.quantidade, pv.preco_unitario]
-    );
-  }
-
-  if (["APROVADO", "EM_ANDAMENTO", "PRONTO", "ENTREGUE"].includes(statusInicial)) {
-    for (const pv of pecasValidadas) {
-      await db.run("UPDATE estoque SET quantidade = quantidade - ? WHERE id = ?", [
-        pv.quantidade,
-        pv.estoque_id,
-      ]);
+  for (const p of lista) {
+    if (
+      !Number.isInteger(p.quantidade) ||
+      p.quantidade <= 0
+    ) {
+      erroOS(409, "Quantidade de peça inválida.");
     }
-    await db.run("UPDATE ordens_servico SET estoque_baixado = 1 WHERE id = ?", [osId]);
-  }
 
-  res.status(201).json({
-    id: osId,
-    status: statusInicial,
-    valor_total: valorTotal,
-    token_publico: tokenPublico,
-    link_acompanhamento: `/os-cliente/${tokenPublico}`,
-    api_publica: `/publico/os/${tokenPublico}`,
-  });
+    const resultado = baixar
+      ? await tx.run(
+          `UPDATE estoque
+           SET quantidade = quantidade - ?
+           WHERE id = ? AND empresa_id = ?
+           AND quantidade >= ?`,
+          [
+            p.quantidade,
+            p.estoque_id,
+            empresaId,
+            p.quantidade,
+          ]
+        )
+      : await tx.run(
+          `UPDATE estoque
+           SET quantidade = quantidade + ?
+           WHERE id = ? AND empresa_id = ?`,
+          [p.quantidade, p.estoque_id, empresaId]
+        );
+
+    if (resultado.changes !== 1) {
+      erroOS(
+        409,
+        baixar
+          ? `Estoque insuficiente ou peça indisponível: ${p.estoque_id}.`
+          : "Não foi possível devolver a peça ao estoque."
+      );
+    }
+  }
+}
+
+app.post("/os", autenticar, async (req, res) => {
+  try {
+    const {
+      cliente_id,
+      item_descricao,
+      identificador,
+      defeito_relatado,
+      valor_mao_obra,
+      pecas,
+      status,
+    } = req.body;
+
+    const empresaId = req.usuario.empresa_id;
+    const clienteId = Number(cliente_id);
+    const maoObra = Number(valor_mao_obra ?? 0);
+    const statusInicial = status || "ORCAMENTO";
+
+    if (
+      !Number.isInteger(clienteId) ||
+      clienteId <= 0 ||
+      clienteId > 2147483647 ||
+      typeof item_descricao !== "string" ||
+      !item_descricao.trim()
+    ) {
+      erroOS(400, "Cliente e descrição são obrigatórios.");
+    }
+
+    if (!Number.isFinite(maoObra) || maoObra < 0) {
+      erroOS(400, "Valor da mão de obra inválido.");
+    }
+
+    if (!STATUS_OS_VALIDOS.includes(statusInicial)) {
+      erroOS(400, "Status inválido.");
+    }
+
+    if (pecas != null && !Array.isArray(pecas)) {
+      erroOS(400, "Lista de peças inválida.");
+    }
+
+    const resultado = await db.transacao(async (tx) => {
+      const cliente = await tx.get(
+        "SELECT id FROM clientes WHERE id = ? AND empresa_id = ?",
+        [clienteId, empresaId]
+      );
+
+      if (!cliente) {
+        erroOS(404, "Cliente não encontrado.");
+      }
+
+      const pecasValidadas = [];
+      let totalPecas = 0;
+
+      for (const p of pecas || []) {
+        const estoqueId = Number(p?.estoque_id);
+        const qtd = Number(p?.quantidade ?? 1);
+
+        if (
+          !Number.isInteger(estoqueId) ||
+          estoqueId <= 0 ||
+          estoqueId > 2147483647 ||
+          !Number.isInteger(qtd) ||
+          qtd <= 0 ||
+          qtd > 2147483647
+        ) {
+          erroOS(400, "Peça ou quantidade inválida.");
+        }
+
+        const item = await tx.get(
+          "SELECT * FROM estoque WHERE id = ? AND empresa_id = ?",
+          [estoqueId, empresaId]
+        );
+
+        if (!item) {
+          erroOS(400, "Peça não encontrada no estoque.");
+        }
+
+        if (
+          !Number.isFinite(item.preco_venda) ||
+          item.preco_venda < 0
+        ) {
+          erroOS(409, "Preço da peça inválido.");
+        }
+
+        totalPecas += item.preco_venda * qtd;
+
+        pecasValidadas.push({
+          estoque_id: item.id,
+          quantidade: qtd,
+          preco_unitario: item.preco_venda,
+        });
+      }
+
+      const valorTotal = totalPecas + maoObra;
+
+      if (!Number.isFinite(valorTotal)) {
+        erroOS(400, "Valor total inválido.");
+      }
+
+      const tokenPublico = crypto.randomBytes(6).toString("hex");
+
+      const osResult = await tx.run(
+        `INSERT INTO ordens_servico
+         (empresa_id, cliente_id, item_descricao,
+          identificador, defeito_relatado, status,
+          valor_mao_obra, valor_total, token_publico)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          empresaId,
+          clienteId,
+          item_descricao.trim(),
+          identificador || null,
+          defeito_relatado || null,
+          statusInicial,
+          maoObra,
+          valorTotal,
+          tokenPublico,
+        ]
+      );
+
+      const osId = osResult.lastID;
+
+      for (const p of pecasValidadas) {
+        await tx.run(
+          `INSERT INTO os_pecas
+           (os_id, estoque_id, quantidade, preco_unitario)
+           VALUES (?, ?, ?, ?)`,
+          [
+            osId,
+            p.estoque_id,
+            p.quantidade,
+            p.preco_unitario,
+          ]
+        );
+      }
+
+      if (STATUS_COM_BAIXA.includes(statusInicial)) {
+        await ajustarEstoqueOS(
+          tx,
+          empresaId,
+          pecasValidadas,
+          true
+        );
+
+        await tx.run(
+          `UPDATE ordens_servico
+           SET estoque_baixado = 1
+           WHERE id = ? AND empresa_id = ?`,
+          [osId, empresaId]
+        );
+      }
+
+      return {
+        id: osId,
+        status: statusInicial,
+        valor_total: valorTotal,
+        token_publico: tokenPublico,
+        link_acompanhamento: `/os-cliente/${tokenPublico}`,
+        api_publica: `/publico/os/${tokenPublico}`,
+      };
+    });
+
+    res.status(201).json(resultado);
+  } catch (erro) {
+    responderErroOS(res, erro);
+  }
 });
 
 app.get("/os", autenticar, async (req, res) => {
@@ -385,67 +535,84 @@ app.get("/os", autenticar, async (req, res) => {
   );
   res.json(lista);
 });
-
 app.patch("/os/:id/status", autenticar, async (req, res) => {
-  const { status } = req.body;
-  const permitidos = [
-    "ORCAMENTO",
-    "APROVADO",
-    "NAO_APROVADO",
-    "EM_ANDAMENTO",
-    "PRONTO",
-    "ENTREGUE",
-    "CANCELADO",
-  ];
-  if (!permitidos.includes(status)) {
-    return res.status(400).json({ erro: "Status inválido." });
-  }
+  try {
+    const { status } = req.body;
+    const empresaId = req.usuario.empresa_id;
+    const osId = Number(req.params.id);
 
-  const os = await db.get(
-    "SELECT * FROM ordens_servico WHERE id = ? AND empresa_id = ?",
-    [req.params.id, req.usuario.empresa_id]
-  );
-  if (!os) return res.status(404).json({ erro: "OS não encontrada." });
-
-  const pecas = await db.all("SELECT * FROM os_pecas WHERE os_id = ?", [os.id]);
-
-  if (
-    ["APROVADO", "EM_ANDAMENTO", "PRONTO", "ENTREGUE"].includes(status) &&
-    os.estoque_baixado === 0
-  ) {
-    for (const p of pecas) {
-      await db.run("UPDATE estoque SET quantidade = quantidade - ? WHERE id = ?", [
-        p.quantidade,
-        p.estoque_id,
-      ]);
+    if (!STATUS_OS_VALIDOS.includes(status)) {
+      erroOS(400, "Status inválido.");
     }
-    await db.run("UPDATE ordens_servico SET estoque_baixado = 1 WHERE id = ?", [os.id]);
-  }
 
-  if (["CANCELADO", "NAO_APROVADO"].includes(status) && os.estoque_baixado === 1) {
-    for (const p of pecas) {
-      await db.run("UPDATE estoque SET quantidade = quantidade + ? WHERE id = ?", [
-        p.quantidade,
-        p.estoque_id,
-      ]);
+    if (
+      !Number.isInteger(osId) ||
+      osId <= 0 ||
+      osId > 2147483647
+    ) {
+      erroOS(400, "ID inválido.");
     }
-    await db.run("UPDATE ordens_servico SET estoque_baixado = 0 WHERE id = ?", [os.id]);
+
+    await db.transacao(async (tx) => {
+      const os = await tx.get(
+        `SELECT * FROM ordens_servico
+         WHERE id = ? AND empresa_id = ?
+         FOR UPDATE`,
+        [osId, empresaId]
+      );
+
+      if (!os) {
+        erroOS(404, "OS não encontrada.");
+      }
+
+      if (![0, 1].includes(os.estoque_baixado)) {
+        erroOS(409, "Controle de estoque inconsistente.");
+      }
+
+      const pecas = await tx.all(
+        "SELECT * FROM os_pecas WHERE os_id = ?",
+        [osId]
+      );
+
+      const deveBaixar = STATUS_COM_BAIXA.includes(status);
+      let estoqueBaixado = os.estoque_baixado;
+
+      if (deveBaixar && estoqueBaixado === 0) {
+        await ajustarEstoqueOS(tx, empresaId, pecas, true);
+        estoqueBaixado = 1;
+      }
+
+      if (!deveBaixar && estoqueBaixado === 1) {
+        await ajustarEstoqueOS(tx, empresaId, pecas, false);
+        estoqueBaixado = 0;
+      }
+
+      await tx.run(
+        `UPDATE ordens_servico
+         SET status = ?,
+             estoque_baixado = ?,
+             atualizado_em = CURRENT_TIMESTAMP
+         WHERE id = ? AND empresa_id = ?`,
+        [status, estoqueBaixado, osId, empresaId]
+      );
+    });
+
+    notificarEmpresa(empresaId, {
+      tipo: status === "APROVADO"
+        ? "ORCAMENTO_APROVADO"
+        : "OS_ATUALIZADA",
+      osId,
+      status,
+    });
+
+    res.json({
+      mensagem: `Status atualizado para ${status}.`,
+    });
+
+  } catch (erro) {
+    responderErroOS(res, erro);
   }
-
-  await db.run(
-    "UPDATE ordens_servico SET status = ?, atualizado_em = CURRENT_TIMESTAMP WHERE id = ?",
-    [status, os.id]
-  );
-
-  notificarEmpresa(os.empresa_id, {
-    tipo: status === "APROVADO" ? "ORCAMENTO_APROVADO" : "OS_ATUALIZADA",
-    osId: os.id,
-    status,
-  });
-
-  res.json({ mensagem: `Status atualizado para ${status}.` });
 });
-
 app.patch("/os/:id/arquivar", autenticar, async (req, res) => {
   const arquivada = req.body.arquivada === false || req.body.arquivada === 0 ? 0 : 1;
 
@@ -467,32 +634,63 @@ app.patch("/os/:id/arquivar", autenticar, async (req, res) => {
     arquivada,
   });
 });
-
 app.delete("/os/:id", autenticar, async (req, res) => {
-  const os = await db.get(
-    "SELECT * FROM ordens_servico WHERE id = ? AND empresa_id = ?",
-    [req.params.id, req.usuario.empresa_id]
-  );
-  if (!os) return res.status(404).json({ erro: "OS não encontrada." });
+  try {
+    const empresaId = req.usuario.empresa_id;
+    const osId = Number(req.params.id);
 
-  const pecas = await db.all("SELECT * FROM os_pecas WHERE os_id = ?", [os.id]);
-  if (os.estoque_baixado === 1) {
-    for (const p of pecas) {
-      await db.run("UPDATE estoque SET quantidade = quantidade + ? WHERE id = ?", [
-        p.quantidade,
-        p.estoque_id,
-      ]);
+    if (
+      !Number.isInteger(osId) ||
+      osId <= 0 ||
+      osId > 2147483647
+    ) {
+      erroOS(400, "ID inválido.");
     }
+
+    await db.transacao(async (tx) => {
+      const os = await tx.get(
+        `SELECT * FROM ordens_servico
+         WHERE id = ? AND empresa_id = ?
+         FOR UPDATE`,
+        [osId, empresaId]
+      );
+
+      if (!os) {
+        erroOS(404, "OS não encontrada.");
+      }
+
+      if (![0, 1].includes(os.estoque_baixado)) {
+        erroOS(409, "Controle de estoque inconsistente.");
+      }
+
+      if (os.estoque_baixado === 1) {
+        const pecas = await tx.all(
+          "SELECT * FROM os_pecas WHERE os_id = ?",
+          [osId]
+        );
+
+        await ajustarEstoqueOS(tx, empresaId, pecas, false);
+      }
+
+      await tx.run(
+        "DELETE FROM ordens_servico WHERE id = ? AND empresa_id = ?",
+        [osId, empresaId]
+      );
+    });
+
+    notificarEmpresa(empresaId, {
+      tipo: "OS_ATUALIZADA",
+      osId,
+      excluida: true,
+    });
+
+    res.json({
+      mensagem: "Ordem excluída com sucesso.",
+    });
+
+  } catch (erro) {
+    responderErroOS(res, erro);
   }
-
-  await db.run("DELETE FROM ordens_servico WHERE id = ? AND empresa_id = ?", [
-    os.id,
-    req.usuario.empresa_id,
-  ]);
-
-  notificarEmpresa(os.empresa_id, { tipo: "OS_ATUALIZADA", osId: os.id, excluida: true });
-
-  res.json({ mensagem: "Ordem excluída com sucesso." });
 });
 
 // ==========================================
@@ -523,71 +721,100 @@ app.get("/publico/os/:token", async (req, res) => {
 
   res.json({ ...os, pecas });
 });
+async function responderOrcamentoPublico(token, status) {
+  return db.transacao(async (tx) => {
+    const os = await tx.get(
+      `SELECT * FROM ordens_servico
+       WHERE token_publico = ?
+       FOR UPDATE`,
+      [token]
+    );
+
+    if (!os) {
+      erroOS(404, "Orçamento não encontrado.");
+    }
+
+    if (os.status !== "ORCAMENTO") {
+      erroOS(400, "Este orçamento já recebeu resposta ou foi finalizado.");
+    }
+
+    if (![0, 1].includes(os.estoque_baixado)) {
+      erroOS(409, "Controle de estoque inconsistente.");
+    }
+
+    const pecas = await tx.all(
+      "SELECT * FROM os_pecas WHERE os_id = ?",
+      [os.id]
+    );
+
+    let estoqueBaixado = os.estoque_baixado;
+
+    if (status === "APROVADO" && estoqueBaixado === 0) {
+      await ajustarEstoqueOS(tx, os.empresa_id, pecas, true);
+      estoqueBaixado = 1;
+    }
+
+    if (status === "NAO_APROVADO" && estoqueBaixado === 1) {
+      await ajustarEstoqueOS(tx, os.empresa_id, pecas, false);
+      estoqueBaixado = 0;
+    }
+
+    await tx.run(
+      `UPDATE ordens_servico
+       SET status = ?,
+           estoque_baixado = ?,
+           atualizado_em = CURRENT_TIMESTAMP
+       WHERE id = ? AND empresa_id = ?`,
+      [status, estoqueBaixado, os.id, os.empresa_id]
+    );
+
+    return os;
+  });
+}
 
 app.post("/publico/os/:token/aprovar", async (req, res) => {
-  const os = await db.get("SELECT * FROM ordens_servico WHERE token_publico = ?", [
-    req.params.token,
-  ]);
-  if (!os) return res.status(404).json({ erro: "Orçamento não encontrado." });
-  if (os.status !== "ORCAMENTO") {
-    return res
-      .status(400)
-      .json({ erro: "Este orçamento já recebeu resposta ou foi finalizado." });
+  try {
+    const os = await responderOrcamentoPublico(
+      req.params.token,
+      "APROVADO"
+    );
+
+    notificarEmpresa(os.empresa_id, {
+      tipo: "ORCAMENTO_APROVADO",
+      osId: os.id,
+      status: "APROVADO",
+    });
+
+    res.json({
+      mensagem: "Orçamento aprovado! A empresa já foi notificada para iniciar o serviço.",
+    });
+
+  } catch (erro) {
+    responderErroOS(res, erro);
   }
-
-  const pecas = await db.all("SELECT * FROM os_pecas WHERE os_id = ?", [os.id]);
-  if (os.estoque_baixado === 0) {
-    for (const p of pecas) {
-      await db.run("UPDATE estoque SET quantidade = quantidade - ? WHERE id = ?", [
-        p.quantidade,
-        p.estoque_id,
-      ]);
-    }
-  }
-
-  await db.run(
-    "UPDATE ordens_servico SET status = 'APROVADO', estoque_baixado = 1, atualizado_em = CURRENT_TIMESTAMP WHERE id = ?",
-    [os.id]
-  );
-
-  notificarEmpresa(os.empresa_id, {
-    tipo: "ORCAMENTO_APROVADO",
-    osId: os.id,
-    status: "APROVADO",
-  });
-
-  res.json({
-    mensagem: "Orçamento aprovado! A empresa já foi notificada para iniciar o serviço.",
-  });
 });
 
 app.post("/publico/os/:token/rejeitar", async (req, res) => {
-  const os = await db.get("SELECT * FROM ordens_servico WHERE token_publico = ?", [
-    req.params.token,
-  ]);
-  if (!os) return res.status(404).json({ erro: "Orçamento não encontrado." });
-  if (os.status !== "ORCAMENTO") {
-    return res
-      .status(400)
-      .json({ erro: "Este orçamento já recebeu resposta ou foi finalizado." });
+  try {
+    const os = await responderOrcamentoPublico(
+      req.params.token,
+      "NAO_APROVADO"
+    );
+
+    notificarEmpresa(os.empresa_id, {
+      tipo: "OS_ATUALIZADA",
+      osId: os.id,
+      status: "NAO_APROVADO",
+    });
+
+    res.json({
+      mensagem: "Resposta registrada como Não Aprovado. A empresa foi notificada.",
+    });
+
+  } catch (erro) {
+    responderErroOS(res, erro);
   }
-
-  await db.run(
-    "UPDATE ordens_servico SET status = 'NAO_APROVADO', atualizado_em = CURRENT_TIMESTAMP WHERE id = ?",
-    [os.id]
-  );
-
-  notificarEmpresa(os.empresa_id, {
-    tipo: "OS_ATUALIZADA",
-    osId: os.id,
-    status: "NAO_APROVADO",
-  });
-
-  res.json({
-    mensagem: "Resposta registrada como Não Aprovado. A empresa foi notificada.",
-  });
 });
-
 app.get("/os-cliente/:token", (req, res) => {
   const token = String(req.params.token || "").replace(/[^a-zA-Z0-9_-]/g, "");
   const html = String.raw`<!DOCTYPE html>

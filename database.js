@@ -129,42 +129,84 @@ async function conectarBanco() {
     }
   }
 
-  const db = {
-    async get(sql, parametros = []) {
-      const resultado = await consultar(sql, parametros);
-      return resultado.rows[0];
-    },
 
-    async all(sql, parametros = []) {
-      const resultado = await consultar(sql, parametros);
-      return resultado.rows;
-    },
+  function criarAdaptador(consultar) {
+    return {
+      async get(sql, parametros = []) {
+        const resultado = await consultar(sql, parametros);
+        return resultado.rows[0];
+      },
 
-    async run(sql, parametros = []) {
-      let consulta = sql.trim().replace(/;$/, "");
+      async all(sql, parametros = []) {
+        const resultado = await consultar(sql, parametros);
+        return resultado.rows;
+      },
 
-      if (
-        /^INSERT\s+INTO/i.test(consulta) &&
-        !/\bRETURNING\b/i.test(consulta)
-      ) {
-        consulta += " RETURNING id";
-      }
+      async run(sql, parametros = []) {
+        let consulta = sql.trim().replace(/;$/, "");
 
-      const resultado = await consultar(
-        consulta,
-        parametros
+        if (
+          /^INSERT\s+INTO/i.test(consulta) &&
+          !/\bRETURNING\b/i.test(consulta)
+        ) {
+          consulta += " RETURNING id";
+        }
+
+        const resultado = await consultar(
+          consulta,
+          parametros
+        );
+
+        return {
+          lastID: resultado.rows[0]?.id,
+          changes: resultado.rowCount,
+        };
+      },
+
+      async exec(sql) {
+        return consultar(sql);
+      },
+    };
+  }
+
+  const db = criarAdaptador(consultar);
+
+  db.transacao = async function (operacao) {
+    const conexao = await pool.connect();
+    let descartarConexao = false;
+
+    try {
+      await conexao.query("BEGIN");
+
+      await conexao.query(
+        "SET LOCAL search_path TO workflow, pg_catalog"
       );
 
-      return {
-        lastID: resultado.rows[0]?.id,
-        changes: resultado.rowCount,
-      };
-    },
+      const tx = criarAdaptador(
+        (sql, parametros = []) =>
+          conexao.query(converterSQL(sql), parametros)
+      );
 
-    async exec(sql) {
-      return consultar(sql);
-    },
+      const resultado = await operacao(tx);
+
+      await conexao.query("COMMIT");
+
+      return resultado;
+
+    } catch (err) {
+      try {
+        await conexao.query("ROLLBACK");
+      } catch {
+        descartarConexao = true;
+      }
+
+      throw err;
+
+    } finally {
+      conexao.release(descartarConexao);
+    }
   };
+
 
   console.log("WorkFlow conectado ao PostgreSQL.");
 
