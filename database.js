@@ -99,6 +99,86 @@ async function conectarBanco() {
       ADD COLUMN IF NOT EXISTS arquivada INTEGER NOT NULL DEFAULT 0;
     `);
 
+    await client.query(`
+  SET LOCAL lock_timeout = '5s';
+
+  DO $$
+  BEGIN
+    IF NOT EXISTS (
+      SELECT 1 FROM pg_constraint
+      WHERE conname = 'wf_estoque_valores_validos'
+      AND conrelid = 'workflow.estoque'::regclass
+    ) THEN
+      ALTER TABLE workflow.estoque
+      ADD CONSTRAINT wf_estoque_valores_validos
+      CHECK (
+        preco_venda >= 0
+        AND preco_venda < 'Infinity'::double precision
+        AND (
+          preco_custo IS NULL OR (
+            preco_custo >= 0
+            AND preco_custo < 'Infinity'::double precision
+          )
+        )
+        AND quantidade >= 0
+        AND estoque_minimo >= 0
+      );
+    END IF;
+
+    IF NOT EXISTS (
+      SELECT 1 FROM pg_constraint
+      WHERE conname = 'wf_os_pecas_valores_validos'
+      AND conrelid = 'workflow.os_pecas'::regclass
+    ) THEN
+      ALTER TABLE workflow.os_pecas
+      ADD CONSTRAINT wf_os_pecas_valores_validos
+      CHECK (
+        quantidade > 0
+        AND preco_unitario >= 0
+        AND preco_unitario < 'Infinity'::double precision
+      );
+    END IF;
+
+    IF NOT EXISTS (
+      SELECT 1 FROM pg_constraint
+      WHERE conname = 'wf_os_valores_validos'
+      AND conrelid = 'workflow.ordens_servico'::regclass
+    ) THEN
+      ALTER TABLE workflow.ordens_servico
+      ADD CONSTRAINT wf_os_valores_validos
+      CHECK (
+        valor_mao_obra >= 0
+        AND valor_mao_obra < 'Infinity'::double precision
+        AND valor_total >= 0
+        AND valor_total < 'Infinity'::double precision
+      );
+    END IF;
+
+    IF NOT EXISTS (
+      SELECT 1 FROM pg_constraint
+      WHERE conname = 'wf_os_status_validos'
+      AND conrelid = 'workflow.ordens_servico'::regclass
+    ) THEN
+      ALTER TABLE workflow.ordens_servico
+      ADD CONSTRAINT wf_os_status_validos
+      CHECK (
+        status IN (
+          'ORCAMENTO',
+          'APROVADO',
+          'NAO_APROVADO',
+          'EM_ANDAMENTO',
+          'PRONTO',
+          'ENTREGUE',
+          'CANCELADO'
+        )
+        AND estoque_baixado IN (0, 1)
+        AND arquivada IN (0, 1)
+      );
+    END IF;
+  END
+  $$;
+`);
+
     await client.query("COMMIT");
   } catch (err) {
     await client.query("ROLLBACK");
