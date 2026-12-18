@@ -1,244 +1,427 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>FluxoOS — Painel</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light">
+  <title>WorkFlow — Painel</title>
   <style>
-    body { font-family: system-ui, sans-serif; background: #f1f5f9; color: #0f172a; padding: 24px; margin: 0; }
-    .container { max-width: 1120px; margin: 0 auto; }
-    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; margin-bottom: 16px; }
-    .card { background: #fff; border: 1px solid #cbd5e1; border-radius: 10px; padding: 18px; margin-bottom: 16px; }
-    h1, h2 { margin-top: 0; }
-    label { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; font-size: 0.9rem; }
-    label.inline { flex-direction: row; align-items: center; gap: 8px; margin-bottom: 0; cursor: pointer; }
-    input, select { padding: 8px 10px; border: 1px solid #94a3b8; border-radius: 6px; }
-    input[type="checkbox"] { width: auto; }
-    button { padding: 8px 12px; border: 0; border-radius: 6px; background: #1d4ed8; color: #fff; font-weight: 600; cursor: pointer; font-size: 0.85rem; }
-    button.btn-arquivar { background: #475569; }
-    button.btn-excluir { background: #dc2626; }
-    .acoes-os { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-    .header-os { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-
-    .resumo-status { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 6px; }
-    .badge { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px; font-size: 0.8rem; font-weight: 700; border: 1px solid transparent; }
-
-    .st-ORCAMENTO { background: #dbeafe; color: #1e40af; border-color: #93c5fd; }
-    .st-APROVADO { background: #dcfce7; color: #166534; border-color: #86efac; }
-    .st-NAO_APROVADO { background: #fee2e2; color: #991b1b; border-color: #fca5a5; }
-    .st-EM_ANDAMENTO { background: #fef9c3; color: #854d0e; border-color: #fde047; }
-    .st-PRONTO { background: #f3e8ff; color: #6b21a8; border-color: #d8b4fe; }
-    .st-ENTREGUE { background: #ccfbf1; color: #115e59; border-color: #5eead4; }
-    .st-CANCELADO { background: #f1f5f9; color: #475569; border-color: #cbd5e1; }
-    .st-ARQUIVADA { background: #e2e8f0; color: #334155; border-color: #94a3b8; }
-
-    select.status-select { font-weight: 700; }
-
-    table { width: 100%; border-collapse: collapse; margin-top: 10px; }
-    th, td { text-align: left; padding: 8px; border-bottom: 1px solid #e2e8f0; }
-    .hidden { display: none; }
-    .aprovado-flash { background: #dcfce7 !important; transition: background 0.6s ease; }
-    @media (max-width: 760px) { .grid-2 { grid-template-columns: 1fr; } }
+    :root {
+      --bg: #f5f7fa;
+      --panel: #fff;
+      --ink: #162139;
+      --muted: #64748b;
+      --border: #e1e7ef;
+      --primary: #3459e7;
+      --primary-hover: #2445ce;
+      --nav: #15243b;
+      --nav-muted: #a4b2c8;
+      --radius: 12px;
+      --shadow: 0 2px 5px rgba(16, 24, 40, .035);
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; font-size: 14px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+    h1,h2,h3,p { margin: 0; }
+    h1 { font-size: clamp(22px, 2.4vw, 29px); line-height: 1.2; font-weight: 750; letter-spacing: -.7px; }
+    h2 { font-size: 17px; font-weight: 720; letter-spacing: -.26px; }
+    h3 { font-size: 15px; font-weight: 650; }
+    a { color: var(--primary); font-weight: 650; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    small, .muted { color: var(--muted); font-size: 12px; }
+    .hidden, [hidden] { display: none !important; }
+    .brand { display: flex; align-items: center; gap: 12px; font-size: 22px; font-weight: 760; letter-spacing: -.85px; line-height: 1; }
+    .brand-mark { display: grid; place-items: center; width: 37px; height: 37px; flex: 0 0 auto; border-radius: 10px; background: var(--primary); color: white; font-weight: 800; font-size: 22px; letter-spacing: -2px; padding-right: 2px; }
+    #box-auth { min-height: 100vh; display: grid; grid-template-columns: minmax(260px, 38%) 1fr; }
+    .auth-brand { background: var(--nav); color: #fff; padding: 38px 44px; display: flex; flex-direction: column; justify-content: space-between; min-height: 100%; }
+    .auth-brand h1 { font-size: clamp(29px, 4vw, 48px); max-width: 390px; letter-spacing: -1.8px; line-height: 1.13; }
+    .auth-brand p { color: #b4c3d9; font-size: 15px; max-width: 350px; line-height: 1.6; margin-top: 15px; }
+    .auth-content { display: flex; align-items: center; justify-content: center; padding: 32px; }
+    .auth-card { width: min(440px, 100%); padding: 32px; background: white; border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow); }
+    .auth-card h2 { font-size: 23px; margin-bottom: 8px; }
+    .auth-tabs { display: flex; gap: 4px; padding: 4px; border-radius: 10px; background: #edf1f7; margin-bottom: 25px; }
+    .auth-tabs button { flex: 1; background: transparent; color: var(--muted); }
+    .auth-tabs button.active { background: #fff; color: var(--ink); box-shadow: var(--shadow); }
+    .auth-card form .btn-primary { width: 100%; margin-top: 5px; }
+    #box-painel { min-height: 100vh; display: grid; grid-template-columns: 246px minmax(0,1fr); }
+    .sidebar { background: var(--nav); color: #fff; display: flex; flex-direction: column; gap: 34px; position: sticky; top: 0; height: 100vh; padding: 29px 18px 20px; }
+    .sidebar .brand { padding: 0 10px; }
+    .nav-caption { padding: 0 11px; color: #93a4be; font-size: 11px; font-weight: 650; text-transform: uppercase; letter-spacing: .09em; margin-bottom: 9px; }
+    .nav { display: flex; flex-direction: column; gap: 5px; }
+    .nav button { width: 100%; background: transparent; color: #c2ccdb; justify-content: flex-start; padding: 12px 13px; font-weight: 560; min-height: 44px; text-align: left; }
+    .nav button:hover { background: #223450; color: white; }
+    .nav button.active { background: #2f4165; color: white; font-weight: 700; }
+    .nav-icon { height: 18px; width: 20px; flex: 0 0 20px; display: grid; place-items: center; font-size: 17px; line-height: 1; opacity: .9; }
+    .sidebar-bottom { margin-top: auto; border-top: 1px solid #33435a; padding-top: 17px; }
+    .session { display: flex; align-items: center; gap: 8px; color: #c4cfdf; font-size: 12px; padding: 3px 10px 12px; }
+    .dot { width: 8px; height: 8px; background: #42cf96; border-radius: 50%; flex: 0 0 8px; }
+    #btn-sair { width: 100%; background: transparent; color: #c5cfde; border: 1px solid #3b4b61; justify-content: center; }
+    #btn-sair:hover { background: #273950; color: #fff; }
+    .main { min-width: 0; }
+    .topbar { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 24px 32px; background: white; border-bottom: 1px solid var(--border); }
+    .topbar p { color: var(--muted); font-size: 13px; margin-top: 5px; }
+    .topbar-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .live-note { display: inline-flex; align-items: center; gap: 7px; color: #64748b; white-space: nowrap; font-size: 12px; }
+    .live-note .dot { background: #23a36d; width: 6px; height: 6px; flex-basis: 6px; }
+    .content { max-width: 1600px; margin: 0 auto; padding: 27px 32px 36px; }
+    .page { min-width: 0; }
+    .card { min-width: 0; background: white; border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 20px; margin-bottom: 18px; }
+    .card-header, .header-os { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; justify-content: space-between; margin-bottom: 16px; }
+    .card-header p, .section-caption { color: var(--muted); font-size: 12px; margin-top: 4px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; }
+    .metrics { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 15px; margin-bottom: 18px; }
+    .metric { background: white; padding: 17px 18px 16px; border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); min-width: 0; }
+    .metric-top { display: flex; align-items: center; justify-content: space-between; gap: 7px; font-size: 13px; font-weight: 650; color: #53627a; }
+    .metric-icon { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; font-size: 17px; font-weight: 700; color: #3659e5; background: #eef1ff; flex: 0 0 30px; }
+    .metric:nth-child(2) .metric-icon { color: #aa7417; background: #fff5dd; }
+    .metric:nth-child(3) .metric-icon { color: #397fbd; background: #eaf4ff; }
+    .metric:nth-child(4) .metric-icon { color: #238260; background: #e5f7ed; }
+    .metric-value { display: block; font-weight: 760; letter-spacing: -.85px; font-size: 32px; line-height: 1.15; margin-top: 16px; margin-bottom: 6px; }
+    .metric-sub { color: var(--muted); font-size: 12px; }
+    .dashboard-grid { display: grid; grid-template-columns: minmax(0, 1.28fr) minmax(0, 1fr); gap: 18px; align-items: stretch; }
+    .dashboard-grid .card { display: flex; flex-direction: column; }
+    .status-chart { display: flex; flex-direction: column; gap: 13px; margin: 5px 0 2px; }
+    .status-chart-row { display: grid; grid-template-columns: minmax(105px, 132px) 1fr 32px; align-items: center; gap: 10px; font-size: 12px; color: #53627a; }
+    .bar-track { height: 9px; background: #f0f3f7; border-radius: 99px; overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: inherit; transition: width .2s ease; }
+    .status-chart-row strong { color: var(--ink); text-align: right; font-variant-numeric: tabular-nums; }
+    .attention-list { display:flex; flex-direction: column; gap: 10px; }
+    .attention-item { display: flex; align-items: center; justify-content: space-between; gap: 11px; width: 100%; text-align: left; color: var(--ink); border: 1px solid var(--border); background: #fff; padding: 13px; border-radius: 9px; }
+    .attention-item:hover { background: #f6f8fd; border-color: #c7d3f5; }
+    .attention-item span:first-child { display:flex; flex-direction:column; gap: 3px; font-weight: 650; }
+    .attention-item small { font-size: 11px; font-weight: 500; }
+    .attention-count { font-size: 18px; color: var(--primary); font-weight: 750; white-space: nowrap; }
+    .workspace-grid { display:grid; grid-template-columns: minmax(255px, .8fr) minmax(0, 1.7fr); gap: 18px; align-items: start; }
+    .form-disclosure { padding: 0; }
+    .form-disclosure summary { cursor: pointer; list-style: none; display:flex; align-items:center; justify-content:space-between; gap: 12px; font-size: 17px; font-weight: 700; padding: 17px 20px; }
+    .form-disclosure summary::-webkit-details-marker { display: none; }
+    .form-disclosure summary::after { content: "+"; color: var(--primary); font-size: 22px; font-weight: 500; }
+    .form-disclosure[open] summary::after { content: "−"; }
+    .form-disclosure form { padding: 4px 20px 20px; }
+    label { display:flex; flex-direction:column; gap:6px; font-size: 12px; font-weight: 650; color: #526177; margin-bottom: 13px; min-width: 0; }
+    .grid-2 label { margin-bottom: 0; }
+    label.inline { flex-direction:row; gap:8px; align-items:center; margin:0; font-weight:500; cursor:pointer; white-space:nowrap; }
+    input, select { width: 100%; min-width: 0; border: 1px solid #d8e0e9; border-radius: 8px; font: inherit; font-weight: 500; color: var(--ink); padding: 10px 11px; background: #fff; outline: none; line-height: 1.3; }
+    input:focus,select:focus { border-color: #6f8bf2; box-shadow: 0 0 0 3px #e8edff; }
+    input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--primary); }
+    button { display:inline-flex; align-items:center; justify-content:center; gap:7px; border: 1px solid transparent; padding: 9px 13px; border-radius: 8px; background: var(--primary); color: white; font: inherit; line-height: 1.25; font-weight: 650; font-size: 13px; cursor:pointer; white-space:nowrap; transition: background .12s, border-color .12s; }
+    button:hover { background: var(--primary-hover); }
+    button:focus-visible, summary:focus-visible, a:focus-visible { outline: 3px solid #90a6f7; outline-offset: 2px; }
+    button:disabled { opacity: .55; cursor: not-allowed; }
+    .btn-primary { background: var(--primary); color: white; }
+    .btn-secondary, button.btn-arquivar { background: #fff; color: #53627a; border-color: #dce3ed; }
+    .btn-secondary:hover, button.btn-arquivar:hover { background: #f2f5fc; }
+    button.btn-excluir { background: #fff5f5; color: #b93f45; border-color: #f3d5d7; }
+    button.btn-excluir:hover { background: #ffe7e8; }
+    .btn-text { background: none; color: var(--primary); border-color: transparent; padding: 6px 0; }
+    .btn-text:hover { background: transparent; color: #1e3fb4; text-decoration: underline; }
+    .acoes-os { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+    .acoes-os button { padding: 6px 9px; font-size: 12px; border-radius: 6px; }
+    .form-actions { grid-column: 1/-1; display:flex; gap: 8px; margin-top: 3px; }
+    .form-actions button { font-size: 13px; padding: 9px 13px; }
+    .toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:12px; justify-content:space-between; margin-bottom: 11px; }
+    .search { width: min(100%, 265px); padding-left: 12px; font-size: 12px; }
+    .table-wrap { overflow-x:auto; -webkit-overflow-scrolling: touch; margin: 1px -1px 0; }
+    table { width:100%; border-collapse:collapse; font-size: 12px; }
+    th { padding:11px 10px; text-align:left; color:#69788e; font-size:11px; font-weight:650; white-space:nowrap; background:#f7f9fc; border-bottom:1px solid var(--border); }
+    th:first-child { border-top-left-radius: 7px; }
+    th:last-child { border-top-right-radius: 7px; }
+    td { padding: 13px 10px; border-bottom:1px solid #edf0f4; vertical-align:middle; }
+    tbody tr:last-child td { border-bottom:0; }
+    tbody tr:hover td { background: #fbfcff; }
+    .table-orders { min-width: 825px; }
+    .num { font-variant-numeric: tabular-nums; white-space:nowrap; }
+    .cell-id { color: #687b97; font-weight: 650; white-space:nowrap; }
+    .cell-main { color: var(--ink); font-weight: 650; max-width: 260px; overflow-wrap:anywhere; }
+    .empty { padding:24px 10px!important; color: var(--muted); text-align:center; }
+    .resumo-status { display:flex; flex-wrap:wrap; gap:6px; margin: 0 0 15px; }
+    .badge { display:inline-flex; align-items:center; justify-content:center; gap:4px; padding: 5px 9px; border-radius:6px; font-size: 11px; line-height:1.2; font-weight: 650; border: 1px solid transparent; white-space: nowrap; }
+    .st-ORCAMENTO { background:#edf2ff; color:#3559b5; border-color:#d8e2fd; }
+    .st-APROVADO { background:#e4f7ec; color:#237e4d; border-color:#c9eed9; }
+    .st-NAO_APROVADO { background:#fcecef; color:#b14b59; border-color:#f7d6dc; }
+    .st-EM_ANDAMENTO { background:#fff3d9; color:#926715; border-color:#f6e6be; }
+    .st-PRONTO { background:#eeeafd; color:#7050bf; border-color:#ded7f9; }
+    .st-ENTREGUE { background:#e6f5f3; color:#277f73; border-color:#d1eeea; }
+    .st-CANCELADO, .st-ARQUIVADA { background:#f0f3f7; color:#66768a; border-color:#e1e6ed; }
+    .status-select { width:auto; min-width:116px; padding:7px 8px; font-size:11px; font-weight:650; max-width:155px; }
+    .aprovado-flash td { background:#e5f8eb!important; transition:background .4s ease; }
+    .stock-alert { background:#fff2da; color:#9b6b13; border-color:#f4e0b6; }
+    .stock-ok { background:#e8f6ed; color:#27764d; border-color:#d6ebde; }
+    dialog { background: white; color: var(--ink); width: min(780px, calc(100vw - 30px)); max-height: 86vh; overflow:auto; border: 1px solid var(--border); border-radius: 15px; padding: 24px; box-shadow: 0 12px 45px #15243b28; }
+    dialog::backdrop { background: #15243b80; }
+    #conteudo-detalhes-os .grid-2 { padding: 17px; background: #f7f9fc; border-radius: 9px; margin-bottom: 19px; }
+    #conteudo-detalhes-os .grid-2 strong { font-size:11px; color:var(--muted); }
+    #conteudo-detalhes-os .grid-2 div { overflow-wrap:anywhere; }
+    #conteudo-detalhes-os h3, #conteudo-detalhes-os p { margin:12px 0; }
+    .linha-peca-edicao { padding: 10px 0; border-bottom: 1px solid #edf0f4; }
+    .linha-peca-edicao label { margin-bottom:10px; }
+    #editar-pecas { margin-bottom:10px; }
+    #card-editar-os { border-color:#b7c6fa; }
+    #mensagem-edicao { margin: 5px 0; }
+    @media (max-width: 1100px) {
+      #box-painel { grid-template-columns: 210px minmax(0,1fr); }
+      .content, .topbar { padding-left:22px; padding-right:22px; }
+      .metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
+      .workspace-grid { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 780px) {
+      #box-auth { grid-template-columns: 1fr; }
+      .auth-brand { padding: 20px 24px; gap: 20px; }
+      .auth-brand h1 { font-size: 27px; letter-spacing:-.7px; }
+      .auth-brand p { display:none; }
+      .auth-content { padding: 22px 14px; }
+      .auth-card { padding:24px; }
+      #box-painel { display:block; }
+      .sidebar { position:static; height:auto; padding:14px 16px; gap:14px; }
+      .sidebar .brand { padding:0; }
+      .sidebar .brand-mark { width:31px;height:31px;font-size:19px;border-radius:7px; }
+      .sidebar .brand { font-size:19px; }
+      .nav-caption { display:none; }
+      .nav { display:grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap:4px; }
+      .nav button { min-height:0; justify-content:center; text-align:center; font-size:11px; padding:10px 5px; white-space:normal; gap:3px; }
+      .nav-icon { display:none; }
+      .sidebar-bottom { margin:0; padding-top:8px; display:flex; align-items:center; justify-content:space-between; }
+      .session { padding:0; }
+      #btn-sair { width:auto; padding:6px 13px; font-size:12px; }
+      .topbar { padding:17px 16px; align-items:center; }
+      .topbar p, .live-note { display:none; }
+      .content { padding:16px 13px 24px; }
+      .dashboard-grid { grid-template-columns:1fr; gap:0; }
+      .metric { padding:13px; }
+      .metric-top { font-size:11px; }
+      .metric-value { font-size:26px; margin-top:10px; }
+      .metric-icon { width:26px;height:26px;flex-basis:26px; font-size:15px; }
+      .metric-sub { font-size:11px; }
+      .metrics { gap:9px; }
+      .card { padding:15px; }
+      .form-disclosure { padding:0; }
+      .form-disclosure form { padding:4px 15px 15px; }
+      .form-disclosure summary { padding:15px; }
+      .grid-2 { grid-template-columns:1fr; gap:12px; }
+      .topbar-actions .btn-primary { font-size:12px;padding:9px 11px; }
+      .status-chart-row { grid-template-columns: 106px 1fr 26px; }
+    }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior:auto!important; transition:none!important; } }
   </style>
 </head>
 <body>
-  <div class="container">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
-      <div>
-        <h1>FluxoOS — Painel</h1>
-        <small id="status-sessao">Não autenticado</small>
-      </div>
-      <button id="btn-sair" class="hidden" onclick="sair()">Sair</button>
-    </div>
-
-    <div id="box-auth" class="grid-2">
-      <div class="card">
-        <h2>Entrar</h2>
-        <form id="form-login">
-          <label>E-mail <input type="email" name="email" required /></label>
-          <label>Senha <input type="password" name="senha" required /></label>
-          <button type="submit">Entrar</button>
-        </form>
-      </div>
-
-      <div class="card">
-        <h2>Criar conta da empresa</h2>
-        <form id="form-registro">
-          <label>Nome da empresa <input type="text" name="nome_empresa" required /></label>
-          <label>Telefone <input type="text" name="telefone_empresa" /></label>
-          <label>Seu nome <input type="text" name="nome_usuario" required /></label>
-          <label>E-mail <input type="email" name="email" required /></label>
-          <label>Senha <input type="password" name="senha" required /></label>
-          <button type="submit">Criar conta</button>
-        </form>
-      </div>
-    </div>
-
-    <div id="box-painel" class="hidden">
-      <div class="grid-2">
-        <div class="card">
-          <h2>Novo Cliente</h2>
-          <form id="form-cliente">
-            <label>Nome <input type="text" name="nome" required /></label>
-            <label>Telefone <input type="text" name="telefone" /></label>
-            <button type="submit">Salvar cliente</button>
+  <div id="box-auth">
+    <aside class="auth-brand">
+      <div class="brand"><span class="brand-mark" aria-hidden="true">W</span>WorkFlow</div>
+      <div><h1>Gerencie seus serviços com clareza.</h1><p>Ordens de serviço, clientes e estoque em um único painel.</p></div>
+    </aside>
+    <main class="auth-content">
+      <div class="auth-card">
+        <div class="auth-tabs" aria-label="Acesso">
+          <button type="button" id="aba-login" class="active" onclick="mostrarAcesso('login')">Entrar</button>
+          <button type="button" id="aba-registro" onclick="mostrarAcesso('registro')">Criar conta</button>
+        </div>
+        <section id="acesso-login">
+          <h2>Acesse sua conta</h2>
+          <p class="muted" style="margin-bottom:20px">Use os dados da sua empresa para entrar.</p>
+          <form id="form-login">
+            <label>E-mail <input type="email" name="email" autocomplete="username" required></label>
+            <label>Senha <input type="password" name="senha" autocomplete="current-password" required></label>
+            <button class="btn-primary" type="submit">Entrar</button>
           </form>
-        </div>
-
-        <div class="card">
-          <h2>Nova Peça no Estoque</h2>
-          <form id="form-estoque">
-            <label>Nome da peça <input type="text" name="nome" required /></label>
-            <label>Preço de venda (R$) <input type="number" step="0.01" name="preco_venda" required /></label>
-            <label>Quantidade <input type="number" name="quantidade" value="1" required /></label>
-            <label>Estoque mínimo <input type="number" name="estoque_minimo" value="1" required /></label>
-            <button type="submit">Adicionar peça</button>
+        </section>
+        <section id="acesso-registro" class="hidden">
+          <h2>Crie sua conta</h2>
+          <p class="muted" style="margin-bottom:20px">Cadastre sua empresa no WorkFlow.</p>
+          <form id="form-registro">
+            <label>Nome da empresa <input type="text" name="nome_empresa" required></label>
+            <label>Telefone <input type="text" name="telefone_empresa"></label>
+            <label>Seu nome <input type="text" name="nome_usuario" required></label>
+            <label>E-mail <input type="email" name="email" autocomplete="email" required></label>
+            <label>Senha <input type="password" name="senha" autocomplete="new-password" required></label>
+            <button class="btn-primary" type="submit">Criar conta</button>
           </form>
-        </div>
+        </section>
       </div>
-
-      <div class="card">
-        <h2>Criar Orçamento / OS</h2>
-        <form id="form-os" class="grid-2">
-          <label>Cliente <select name="cliente_id" id="select-cliente" required></select></label>
-          <label>
-            Status inicial
-            <select name="status">
-              <option value="ORCAMENTO">ORCAMENTO</option>
-              <option value="APROVADO">APROVADO</option>
-              <option value="EM_ANDAMENTO">EM_ANDAMENTO</option>
-            </select>
-          </label>
-          <label>Item / Serviço <input type="text" name="item_descricao" required /></label>
-          <label>
-  Identificador / Número de série
-  <input type="text" name="identificador" />
-</label>
-
-<label>
-  Defeito relatado
-  <input type="text" name="defeito_relatado" />
-</label>
-          <label>
-            Peça do estoque
-            <select name="estoque_id" id="select-estoque">
-              <option value="">Nenhuma</option>
-            </select>
-          </label>
-          <label>Qtd da peça <input type="number" name="qtd_peca" min="1" value="1" /></label>
-          <label>Mão de obra (R$) <input type="number" step="0.01" name="valor_mao_obra" value="0" /></label>
-          <div><button type="submit">Salvar OS</button></div>
-        </form>
-      </div>
-
-      <dialog id="dialog-detalhes-os"
-  style="width:min(760px, 85vw); max-height:80vh; overflow:auto; border:1px solid #cbd5e1; border-radius:10px; padding:20px;">
-
-  <div class="header-os">
-    <h2 id="titulo-detalhes-os">Detalhes da OS</h2>
-
-    <button type="button"
-      class="btn-arquivar"
-      onclick="document.getElementById('dialog-detalhes-os').close()">
-      Fechar
-    </button>
+    </main>
   </div>
-
-  <div id="conteudo-detalhes-os"></div>
-
-</dialog>
-
-      <div class="card hidden" id="card-editar-os">
-  <h2 id="titulo-editar-os">Editar orçamento</h2>
-
-  <form id="form-editar-os" class="grid-2">
-
-    <label>
-      Cliente
-      <select name="cliente_id" id="editar-select-cliente" required></select>
-    </label>
-
-    <label>
-      Item / Serviço
-      <input type="text" name="item_descricao" required />
-    </label>
-
-    <label>
-      Identificador / Número de série
-      <input type="text" name="identificador" />
-    </label>
-
-    <label>
-      Defeito relatado
-      <input type="text" name="defeito_relatado" />
-    </label>
-
-    <label>
-      Mão de obra (R$)
-      <input type="number" name="valor_mao_obra" min="0" step="0.01" required />
-    </label>
-
-    <div style="grid-column: 1 / -1;">
-      <h3>Peças do orçamento</h3>
-
-      <div id="editar-pecas"></div>
-
-      <button type="button" onclick="adicionarPecaEdicao()">
-        + Adicionar peça
-      </button>
-    </div>
-
-    <div style="grid-column: 1 / -1;">
-      <small>
-        Os valores serão recalculados ao salvar e um novo link
-        de acompanhamento será gerado.
-      </small>
-    </div>
-
-    <div class="acoes-os" style="grid-column: 1 / -1;">
-      <button type="submit" id="btn-salvar-edicao">
-        Salvar alterações
-      </button>
-
-      <button type="button" class="btn-arquivar" onclick="cancelarEdicaoOS()">
-        Cancelar edição
-      </button>
-    </div>
-
-  </form>
-</div>
-
-      <div class="card">
-        <div class="header-os">
-          <h2 style="margin-bottom:0;">Ordens de Serviço</h2>
-          <label class="inline">
-            <input type="checkbox" id="chk-arquivadas" onchange="carregarTudo(true)" />
-            Mostrar arquivadas
-          </label>
+  <div id="box-painel" class="hidden">
+    <aside class="sidebar">
+      <div class="brand"><span class="brand-mark" aria-hidden="true">W</span>WorkFlow</div>
+      <nav aria-label="Navegação principal">
+        <div class="nav-caption">Gestão</div>
+        <div class="nav">
+          <button class="active" type="button" data-nav="dashboard" onclick="mostrarPagina('dashboard')" aria-current="page"><span class="nav-icon" aria-hidden="true">▦</span>Visão geral</button>
+          <button type="button" data-nav="ordens" onclick="mostrarPagina('ordens')"><span class="nav-icon" aria-hidden="true">▤</span>Ordens de serviço</button>
+          <button type="button" data-nav="clientes" onclick="mostrarPagina('clientes')"><span class="nav-icon" aria-hidden="true">♙</span>Clientes</button>
+          <button type="button" data-nav="estoque" onclick="mostrarPagina('estoque')"><span class="nav-icon" aria-hidden="true">▧</span>Estoque</button>
         </div>
-        <div id="resumo-os" class="resumo-status"></div>
-        <table>
-          <thead>
-            <tr><th>#</th><th>Cliente</th><th>Item</th><th>Total</th><th>Status</th><th>Link</th><th>Ações</th></tr>
-          </thead>
-          <tbody id="lista-os"></tbody>
-        </table>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="session"><span class="dot"></span><span id="status-sessao">Não autenticado</span></div>
+        <button id="btn-sair" class="hidden" type="button" onclick="sair()">Sair da conta</button>
       </div>
-
-      <div class="card">
-        <h2>Estoque</h2>
-        <table>
-          <thead>
-            <tr><th>Peça</th><th>Venda</th><th>Saldo</th><th>Situação</th></tr>
-          </thead>
-          <tbody id="lista-estoque"></tbody>
-        </table>
+    </aside>
+    <main class="main">
+      <header class="topbar">
+        <div>
+          <h1 id="titulo-pagina">Visão geral</h1>
+          <p id="subtitulo-pagina">Acompanhe a operação da sua empresa.</p>
+        </div>
+        <div class="topbar-actions">
+          <span class="live-note"><span class="dot"></span>Atualização automática</span>
+          <button class="btn-primary" type="button" onclick="abrirNovaOS()">+ Nova OS</button>
+        </div>
+      </header>
+      <div class="content">
+        <section class="page" data-page="dashboard">
+          <div class="metrics" aria-label="Indicadores das ordens de serviço">
+            <article class="metric">
+              <div class="metric-top"><span>OS abertas</span><span class="metric-icon" aria-hidden="true">▤</span></div>
+              <strong class="metric-value" id="metric-abertas">—</strong><span class="metric-sub">Orçamentos e serviços ativos</span>
+            </article>
+            <article class="metric">
+              <div class="metric-top"><span>Aguardando aprovação</span><span class="metric-icon" aria-hidden="true">◷</span></div>
+              <strong class="metric-value" id="metric-pendentes">—</strong><span class="metric-sub">Orçamentos ativos</span>
+            </article>
+            <article class="metric">
+              <div class="metric-top"><span>Em andamento</span><span class="metric-icon" aria-hidden="true">↻</span></div>
+              <strong class="metric-value" id="metric-andamento">—</strong><span class="metric-sub">Serviços em execução</span>
+            </article>
+            <article class="metric">
+              <div class="metric-top"><span>Prontas para entrega</span><span class="metric-icon" aria-hidden="true">✓</span></div>
+              <strong class="metric-value" id="metric-prontas">—</strong><span class="metric-sub">Serviços finalizados</span>
+            </article>
+          </div>
+          <div class="dashboard-grid">
+            <div class="card">
+              <div class="card-header"><div><h2>Andamento dos serviços</h2><p>Distribuição das ordens não arquivadas</p></div></div>
+              <div id="grafico-status" class="status-chart"><p class="muted">Carregando...</p></div>
+            </div>
+            <div class="card">
+              <div class="card-header"><div><h2>Pontos de atenção</h2><p>Demandas que precisam de acompanhamento</p></div></div>
+              <div id="pontos-atencao" class="attention-list"><p class="muted">Carregando...</p></div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-header">
+              <div><h2>Ordens recentes</h2><p>Últimos registros não arquivados</p></div>
+              <button class="btn-text" type="button" onclick="mostrarPagina('ordens')">Ver todas →</button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>OS</th><th>Cliente</th><th>Item / Serviço</th><th>Status</th><th>Valor</th><th>Ação</th></tr></thead>
+                <tbody id="lista-recentes"><tr><td colspan="6" class="empty">Carregando...</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+        <section class="page hidden" data-page="ordens">
+          <details id="card-nova-os" class="card form-disclosure">
+            <summary>Criar orçamento / ordem de serviço</summary>
+            <form id="form-os" class="grid-2">
+              <label>Cliente <select name="cliente_id" id="select-cliente" required></select></label>
+              <label>Status inicial
+                <select name="status">
+                  <option value="ORCAMENTO">Orçamento</option>
+                  <option value="APROVADO">Aprovado</option>
+                  <option value="EM_ANDAMENTO">Em andamento</option>
+                </select>
+              </label>
+              <label>Item / Serviço <input type="text" name="item_descricao" required></label>
+              <label>Identificador / Número de série <input type="text" name="identificador"></label>
+              <label>Defeito relatado <input type="text" name="defeito_relatado"></label>
+              <label>Peça do estoque <select name="estoque_id" id="select-estoque"><option value="">Nenhuma</option></select></label>
+              <label>Qtd. da peça <input type="number" name="qtd_peca" min="1" step="1" value="1"></label>
+              <label>Mão de obra (R$) <input type="number" name="valor_mao_obra" min="0" step="0.01" value="0"></label>
+              <div class="form-actions"><button type="submit">Salvar OS</button></div>
+            </form>
+          </details>
+          <div class="card hidden" id="card-editar-os">
+            <div class="card-header"><h2 id="titulo-editar-os">Editar orçamento</h2></div>
+            <form id="form-editar-os" class="grid-2">
+              <label>Cliente <select name="cliente_id" id="editar-select-cliente" required></select></label>
+              <label>Item / Serviço <input type="text" name="item_descricao" required></label>
+              <label>Identificador / Número de série <input type="text" name="identificador"></label>
+              <label>Defeito relatado <input type="text" name="defeito_relatado"></label>
+              <label>Mão de obra (R$) <input type="number" name="valor_mao_obra" min="0" step="0.01" required></label>
+              <div style="grid-column:1/-1;">
+                <h3>Peças do orçamento</h3>
+                <div id="editar-pecas"></div>
+                <button class="btn-secondary" type="button" onclick="adicionarPecaEdicao()">+ Adicionar peça</button>
+              </div>
+              <div style="grid-column:1/-1;"><small>Os valores serão recalculados ao salvar e um novo link de acompanhamento será gerado.</small></div>
+              <div class="acoes-os form-actions">
+                <button type="submit" id="btn-salvar-edicao">Salvar alterações</button>
+                <button class="btn-arquivar" type="button" onclick="cancelarEdicaoOS()">Cancelar edição</button>
+              </div>
+            </form>
+          </div>
+          <div class="card">
+            <div class="header-os"><div><h2>Ordens de serviço</h2><p class="section-caption" id="total-ordens">Carregando...</p></div>
+              <label class="inline"><input type="checkbox" id="chk-arquivadas" onchange="filtrarOrdens()">Mostrar arquivadas</label>
+            </div>
+            <div id="resumo-os" class="resumo-status"></div>
+            <div class="toolbar">
+              <input class="search" id="busca-os" type="search" placeholder="Buscar por OS, cliente ou serviço" aria-label="Buscar ordens" oninput="filtrarOrdens()">
+              <select id="filtro-status" aria-label="Filtrar por status" style="width:auto; font-size:12px;" onchange="filtrarOrdens()">
+                <option value="">Todos os status</option>
+              </select>
+            </div>
+            <div class="table-wrap">
+              <table class="table-orders">
+                <thead><tr><th>OS</th><th>Cliente</th><th>Item / Serviço</th><th>Valor</th><th>Status</th><th>Link</th><th>Ações</th></tr></thead>
+                <tbody id="lista-os"><tr><td colspan="7" class="empty">Carregando...</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+        <section class="page hidden" data-page="clientes">
+          <div class="workspace-grid">
+            <div class="card">
+              <div class="card-header"><h2>Novo cliente</h2></div>
+              <form id="form-cliente">
+                <label>Nome <input type="text" name="nome" required></label>
+                <label>Telefone <input type="text" name="telefone"></label>
+                <button type="submit">Salvar cliente</button>
+              </form>
+            </div>
+            <div class="card">
+              <div class="card-header"><div><h2>Clientes cadastrados</h2><p id="total-clientes">Carregando...</p></div></div>
+              <div class="toolbar"><input class="search" id="busca-clientes" type="search" placeholder="Buscar cliente" aria-label="Buscar cliente" oninput="filtrarClientes()"></div>
+              <div class="table-wrap">
+                <table><thead><tr><th>Nome</th><th>Telefone</th></tr></thead><tbody id="lista-clientes"><tr><td colspan="2" class="empty">Carregando...</td></tr></tbody></table>
+              </div>
+            </div>
+          </div>
+        </section>
+        <section class="page hidden" data-page="estoque">
+          <div class="workspace-grid">
+            <div class="card">
+              <div class="card-header"><h2>Nova peça no estoque</h2></div>
+              <form id="form-estoque">
+                <label>Nome da peça <input type="text" name="nome" required></label>
+                <label>Preço de venda (R$) <input type="number" step="0.01" min="0" name="preco_venda" required></label>
+                <label>Quantidade <input type="number" min="0" step="1" name="quantidade" value="1" required></label>
+                <label>Estoque mínimo <input type="number" min="0" step="1" name="estoque_minimo" value="1" required></label>
+                <button type="submit">Adicionar peça</button>
+              </form>
+            </div>
+            <div class="card">
+              <div class="card-header"><div><h2>Controle de estoque</h2><p id="total-estoque">Carregando...</p></div></div>
+              <div class="toolbar">
+                <input class="search" id="busca-estoque" type="search" placeholder="Buscar peça" aria-label="Buscar peça" oninput="filtrarEstoque()">
+                <label class="inline"><input type="checkbox" id="chk-estoque-baixo" onchange="filtrarEstoque()">Somente estoque baixo</label>
+              </div>
+              <div class="table-wrap">
+                <table><thead><tr><th>Peça</th><th>Venda</th><th>Saldo</th><th>Mínimo</th><th>Situação</th></tr></thead><tbody id="lista-estoque"><tr><td colspan="5" class="empty">Carregando...</td></tr></tbody></table>
+              </div>
+            </div>
+          </div>
+        </section>
       </div>
-    </div>
+      <dialog id="dialog-detalhes-os" aria-labelledby="titulo-detalhes-os">
+        <div class="header-os"><h2 id="titulo-detalhes-os">Detalhes da OS</h2><button type="button" class="btn-arquivar" onclick="document.getElementById('dialog-detalhes-os').close()">Fechar</button></div>
+        <div id="conteudo-detalhes-os"></div>
+      </dialog>
+    </main>
   </div>
-
   <script>
-    function escapeHTML(valor) {
+function escapeHTML(valor) {
   return String(valor ?? "")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
@@ -273,6 +456,7 @@
       localStorage.removeItem(TOKEN_KEY);
       ultimoStatusPorId = {};
       pararSincronizacao();
+      limparDadosPainel();
       atualizarAuth();
     }
 
@@ -339,13 +523,15 @@
       document.getElementById("box-painel").classList.toggle("hidden", !logado);
       document.getElementById("btn-sair").classList.toggle("hidden", !logado);
       document.getElementById("status-sessao").textContent = logado
-        ? "Sessão ativa • Sincronização em tempo real"
+        ? "Sessão ativa"
         : "Não autenticado";
 
       if (logado) {
+        mostrarPagina("dashboard");
         carregarTudo();
         iniciarSincronizacao();
       } else {
+        mostrarAcesso("login");
         pararSincronizacao();
       }
     }
@@ -414,7 +600,7 @@
           status: fd.get("status"),
           item_descricao: fd.get("item_descricao"),
           identificador: fd.get("identificador"),
-defeito_relatado: fd.get("defeito_relatado"),
+          defeito_relatado: fd.get("defeito_relatado"),
           valor_mao_obra: Number(fd.get("valor_mao_obra") || 0),
           pecas: estId
             ? [{ estoque_id: Number(estId), quantidade: Number(fd.get("qtd_peca") || 1) }]
@@ -499,7 +685,7 @@ async function verDetalhesOS(id) {
 
     if (sessao !== getToken()) return;
 
-    const cliente = clientes.find(c => c.id === os.cliente_id);
+    const cliente = clientes.find(c => Number(c.id) === Number(os.cliente_id));
 
     const moeda = valor => Number(valor).toLocaleString("pt-BR", {
       style: "currency",
@@ -536,7 +722,7 @@ async function verDetalhesOS(id) {
         ${campo("Item / Serviço", os.item_descricao)}
         ${campo("Identificador", os.identificador)}
         ${campo("Defeito relatado", os.defeito_relatado)}
-        ${campo("Status", os.status)}
+        ${campo("Status", rotuloStatus(os.status))}
         ${campo("Criado em", data(os.criado_em))}
         ${campo("Última atualização", data(os.atualizado_em))}
         ${campo("Arquivada", os.arquivada ? "Sim" : "Não")}
@@ -648,6 +834,7 @@ async function editarOs(id) {
     document.getElementById("titulo-editar-os").textContent =
       "Editar orçamento #" + os.id;
 
+    mostrarPagina("ordens");
     const card = document.getElementById("card-editar-os");
     card.classList.remove("hidden");
     card.scrollIntoView({ behavior: "smooth" });
@@ -759,6 +946,10 @@ document.getElementById("form-editar-os")
         await carregarTudo();
       } catch (err) {
         alert(err.message);
+        const anterior = dadosPainel.ordens.find(os => Number(os.id) === Number(id));
+        const campo = document.getElementById("status-os-" + id);
+        if (campo && anterior) campo.value = anterior.status;
+        await carregarTudo(true);
       }
     }
 
@@ -785,139 +976,278 @@ document.getElementById("form-editar-os")
       }
     }
 
+    // Navegação e componentes de apresentação; mantém as APIs do WorkFlow.
+    let dadosPainel = { clientes: [], estoque: [], ordens: [] };
+    const htmlRenderizado = new Map();
+    let requisicaoPainel = 0;
+    let ultimaAplicada = 0;
+    const PAGINAS = {
+      dashboard: ["Visão geral", "Acompanhe a operação da sua empresa."],
+      ordens: ["Ordens de serviço", "Gerencie orçamentos, serviços e acompanhamento do cliente."],
+      clientes: ["Clientes", "Cadastre e consulte seus clientes."],
+      estoque: ["Estoque", "Acompanhe peças disponíveis e níveis de estoque."]
+    };
+    const formataMoeda = valor => {
+      const numero = Number(valor);
+      return Number.isFinite(numero)
+        ? numero.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
+        : "—";
+    };
+    const rotuloStatus = status => STATUS_META.find(s => s.key === status)?.label || String(status ?? "");
+    const statusSeguro = status => STATUS_META.some(s => s.key === status) ? status : "CANCELADO";
+    const normalizar = valor => String(valor ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+    const contem = (busca, ...campos) => !busca || campos.some(c => normalizar(c).includes(busca));
+
+    function mostrarAcesso(tipo) {
+      const login = tipo !== "registro";
+      document.getElementById("acesso-login").classList.toggle("hidden", !login);
+      document.getElementById("acesso-registro").classList.toggle("hidden", login);
+      document.getElementById("aba-login").classList.toggle("active", login);
+      document.getElementById("aba-registro").classList.toggle("active", !login);
+    }
+
+    function mostrarPagina(nome) {
+      if (!Object.hasOwn(PAGINAS, nome)) return;
+      document.querySelectorAll("[data-page]").forEach(el => el.classList.toggle("hidden", el.dataset.page !== nome));
+      document.querySelectorAll("[data-nav]").forEach(el => {
+        const ativa = el.dataset.nav === nome;
+        el.classList.toggle("active", ativa);
+        if (ativa) el.setAttribute("aria-current", "page");
+        else el.removeAttribute("aria-current");
+      });
+      document.getElementById("titulo-pagina").textContent = PAGINAS[nome][0];
+      document.getElementById("subtitulo-pagina").textContent = PAGINAS[nome][1];
+      window.scrollTo(0, 0);
+    }
+
+    function abrirNovaOS() {
+      mostrarPagina("ordens");
+      const card = document.getElementById("card-nova-os");
+      card.open = true;
+      card.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    function abrirOrdensFiltradas(status) {
+      mostrarPagina("ordens");
+      document.getElementById("filtro-status").value = status;
+      document.getElementById("busca-os").value = "";
+      document.getElementById("chk-arquivadas").checked = false;
+      filtrarOrdens();
+    }
+
+    function abrirEstoqueBaixo() {
+      mostrarPagina("estoque");
+      document.getElementById("chk-estoque-baixo").checked = true;
+      document.getElementById("busca-estoque").value = "";
+      filtrarEstoque();
+    }
+
+    function atualizarHTML(id, html) {
+      const el = document.getElementById(id);
+      if (htmlRenderizado.get(id) !== html) {
+        el.innerHTML = html;
+        htmlRenderizado.set(id, html);
+      }
+    }
+
+    function limparDadosPainel() {
+      dadosPainel = { clientes: [], estoque: [], ordens: [] };
+      htmlRenderizado.clear();
+      ultimaAplicada = ++requisicaoPainel;
+      ["busca-os", "busca-clientes", "busca-estoque", "filtro-status"].forEach(id => {
+        document.getElementById(id).value = "";
+      });
+      ["chk-arquivadas", "chk-estoque-baixo"].forEach(id => {
+        document.getElementById(id).checked = false;
+      });
+      ["form-os", "form-cliente", "form-estoque"].forEach(id => document.getElementById(id).reset());
+      document.getElementById("card-nova-os").open = false;
+      document.getElementById("select-cliente").replaceChildren();
+      document.getElementById("select-estoque").replaceChildren(new Option("Nenhuma", ""));
+      const dialog = document.getElementById("dialog-detalhes-os");
+      if (dialog.open) dialog.close();
+      document.getElementById("conteudo-detalhes-os").replaceChildren();
+      renderizarPainel();
+    }
+
+    function contagensStatus(ordens) {
+      const contagens = Object.fromEntries(STATUS_META.map(s => [s.key, 0]));
+      let arquivadas = 0;
+      ordens.forEach(os => {
+        if (os.arquivada) arquivadas++;
+        else if (Object.hasOwn(contagens, os.status)) contagens[os.status]++;
+      });
+      return { contagens, arquivadas };
+    }
+
+    function renderizarDashboard() {
+      const { estoque, ordens } = dadosPainel;
+      const { contagens } = contagensStatus(ordens);
+      const abertas = ["ORCAMENTO", "APROVADO", "EM_ANDAMENTO", "PRONTO"]
+        .reduce((soma, chave) => soma + contagens[chave], 0);
+      const baixo = estoque.filter(item => item.alerta_baixo).length;
+      document.getElementById("metric-abertas").textContent = abertas;
+      document.getElementById("metric-pendentes").textContent = contagens.ORCAMENTO;
+      document.getElementById("metric-andamento").textContent = contagens.EM_ANDAMENTO;
+      document.getElementById("metric-prontas").textContent = contagens.PRONTO;
+      const estados = [
+        ["ORCAMENTO", "#6b88f1"], ["APROVADO", "#50b986"], ["EM_ANDAMENTO", "#e4b353"],
+        ["PRONTO", "#987bd9"], ["ENTREGUE", "#46b6a5"], ["NAO_APROVADO", "#d58991"], ["CANCELADO", "#a0aec0"]
+      ];
+      const maximo = Math.max(1, ...Object.values(contagens));
+      atualizarHTML("grafico-status", estados.map(([status, cor]) => `
+        <div class="status-chart-row">
+          <span>${rotuloStatus(status)}</span>
+          <div class="bar-track"><div class="bar-fill" style="width:${contagens[status] / maximo * 100}%;background:${cor}"></div></div>
+          <strong>${contagens[status]}</strong>
+        </div>
+      `).join(""));
+      atualizarHTML("pontos-atencao", `
+        <button class="attention-item" type="button" onclick="abrirOrdensFiltradas('ORCAMENTO')">
+          <span>Orçamentos pendentes<small>Acompanhar aprovações</small></span><span class="attention-count">${contagens.ORCAMENTO} →</span>
+        </button>
+        <button class="attention-item" type="button" onclick="abrirEstoqueBaixo()">
+          <span>Peças com estoque baixo<small>Consultar necessidade de reposição</small></span><span class="attention-count">${baixo} →</span>
+        </button>
+        <button class="attention-item" type="button" onclick="abrirOrdensFiltradas('PRONTO')">
+          <span>Serviços prontos<small>Organizar as entregas</small></span><span class="attention-count">${contagens.PRONTO} →</span>
+        </button>
+      `);
+      const recentes = ordens.filter(os => !os.arquivada).slice(0, 6);
+      atualizarHTML("lista-recentes", recentes.map(os => `
+        <tr>
+          <td class="cell-id">#${escapeHTML(os.id)}</td>
+          <td>${escapeHTML(os.cliente_nome)}</td>
+          <td class="cell-main">${escapeHTML(os.item_descricao)}</td>
+          <td><span class="badge st-${statusSeguro(os.status)}">${escapeHTML(rotuloStatus(os.status))}</span></td>
+          <td class="num">${formataMoeda(os.valor_total)}</td>
+          <td><button type="button" class="btn-secondary" onclick="verDetalhesOS(${Number(os.id)})">Detalhes</button></td>
+        </tr>
+      `).join("") || '<tr><td colspan="6" class="empty">Nenhuma ordem registrada.</td></tr>');
+    }
+
     function renderizarResumoStatus(todasOrdens) {
-      const contagens = {};
-      STATUS_META.forEach((s) => {
-        contagens[s.key] = 0;
-      });
+      const { contagens, arquivadas } = contagensStatus(todasOrdens);
+      atualizarHTML("resumo-os", STATUS_META.map(s =>
+        `<span class="badge st-${s.key}">${s.label}: ${contagens[s.key]}</span>`
+      ).join("") + `<span class="badge st-ARQUIVADA">Arquivadas: ${arquivadas}</span>`);
+    }
 
-      let totalArquivadas = 0;
-      todasOrdens.forEach((os) => {
-        if (os.arquivada) {
-          totalArquivadas += 1;
-        } else if (contagens[os.status] !== undefined) {
-          contagens[os.status] += 1;
-        }
-      });
+    function filtrarOrdens(novasAprovacoes = new Set()) {
+      const mostrarArquivadas = document.getElementById("chk-arquivadas").checked;
+      const busca = normalizar(document.getElementById("busca-os").value).replace(/^#/, "");
+      const filtroStatus = document.getElementById("filtro-status").value;
+      const ordens = dadosPainel.ordens.filter(os =>
+        (mostrarArquivadas || !os.arquivada) &&
+        (!filtroStatus || os.status === filtroStatus) &&
+        contem(busca, os.id, os.cliente_nome, os.item_descricao, os.identificador, os.defeito_relatado)
+      );
+      document.getElementById("total-ordens").textContent = `${ordens.length} ordem(ns) na lista`;
+      atualizarHTML("lista-os", ordens.map(os => {
+        const id = Number(os.id);
+        const destaque = novasAprovacoes.has(os.id) ? "aprovado-flash" : "";
+        const textoArquivar = os.arquivada ? "Restaurar" : "Arquivar";
+        const proximoArquivar = os.arquivada ? "false" : "true";
+        return `
+          <tr id="os-row-${id}" class="${destaque}">
+            <td class="cell-id">#${id}${os.arquivada ? '<br><span class="badge st-ARQUIVADA">Arquivada</span>' : ''}</td>
+            <td>${escapeHTML(os.cliente_nome)}</td>
+            <td class="cell-main">${escapeHTML(os.item_descricao)}</td>
+            <td class="num">${formataMoeda(os.valor_total)}</td>
+            <td>
+              <select id="status-os-${id}" aria-label="Status da OS ${id}" class="status-select st-${statusSeguro(os.status)}" onchange="alterarStatus(${id}, this.value)">
+                ${STATUS_META.map(s => `<option value="${s.key}" ${os.status === s.key ? "selected" : ""}>${s.label}</option>`).join("")}
+              </select>
+            </td>
+            <td><a href="/os-cliente/${encodeURIComponent(os.token_publico)}" target="_blank" rel="noopener noreferrer">Abrir link ↗</a></td>
+            <td><div class="acoes-os">
+              <button type="button" class="btn-secondary" onclick="verDetalhesOS(${id})">Detalhes</button>
+              ${os.status === "ORCAMENTO" && !os.arquivada && os.estoque_baixado === 0
+                ? `<button type="button" onclick="editarOs(${id})">Editar</button>` : ""}
+              <button type="button" class="btn-arquivar" onclick="alternarArquivar(${id}, ${proximoArquivar})">${textoArquivar}</button>
+              <button type="button" class="btn-excluir" onclick="excluirOs(${id})">Excluir</button>
+            </div></td>
+          </tr>`;
+      }).join("") || '<tr><td colspan="7" class="empty">Nenhuma ordem encontrada.</td></tr>');
+      novasAprovacoes.forEach(id => setTimeout(() => {
+        document.getElementById("os-row-" + id)?.classList.remove("aprovado-flash");
+      }, 1800));
+    }
 
-      const badgesStatus = STATUS_META.map(
-        (s) =>
-          `<span class="badge st-${s.key}">${s.label}: ${contagens[s.key]}</span>`
-      ).join("");
+    function filtrarClientes() {
+      const busca = normalizar(document.getElementById("busca-clientes").value);
+      const clientes = dadosPainel.clientes.filter(c => contem(busca, c.nome, c.telefone));
+      document.getElementById("total-clientes").textContent = `${clientes.length} cliente(s) na lista`;
+      atualizarHTML("lista-clientes", clientes.map(c => `
+        <tr><td class="cell-main">${escapeHTML(c.nome)}</td><td>${escapeHTML(c.telefone || "—")}</td></tr>
+      `).join("") || '<tr><td colspan="2" class="empty">Nenhum cliente encontrado.</td></tr>');
+    }
 
-      const badgeArquivadas = `<span class="badge st-ARQUIVADA">Arquivadas: ${totalArquivadas}</span>`;
+    function filtrarEstoque() {
+      const busca = normalizar(document.getElementById("busca-estoque").value);
+      const baixo = document.getElementById("chk-estoque-baixo").checked;
+      const itens = dadosPainel.estoque.filter(i => (!baixo || i.alerta_baixo) && contem(busca, i.nome, i.codigo));
+      document.getElementById("total-estoque").textContent = `${itens.length} peça(s) na lista`;
+      atualizarHTML("lista-estoque", itens.map(i => `
+        <tr>
+          <td class="cell-main">${escapeHTML(i.nome)}</td><td class="num">${formataMoeda(i.preco_venda)}</td>
+          <td class="num">${escapeHTML(i.quantidade)}</td><td class="num">${escapeHTML(i.estoque_minimo)}</td>
+          <td><span class="badge ${i.alerta_baixo ? "stock-alert" : "stock-ok"}">${i.alerta_baixo ? "Estoque baixo" : "OK"}</span></td>
+        </tr>
+      `).join("") || '<tr><td colspan="5" class="empty">Nenhuma peça encontrada.</td></tr>');
+    }
 
-      document.getElementById("resumo-os").innerHTML = badgesStatus + badgeArquivadas;
+    function renderizarPainel(novasAprovacoes = new Set()) {
+      renderizarDashboard();
+      renderizarResumoStatus(dadosPainel.ordens);
+      filtrarOrdens(novasAprovacoes);
+      filtrarClientes();
+      filtrarEstoque();
+    }
+
+    function atualizarSelects(clientes, estoque) {
+      const selectCliente = document.getElementById("select-cliente");
+      const clienteSelecionado = selectCliente.value;
+      atualizarHTML("select-cliente",
+        clientes.map(c => `<option value="${Number(c.id)}">${escapeHTML(c.nome)}</option>`).join(""));
+      if (clienteSelecionado && clientes.some(c => String(c.id) === clienteSelecionado)) selectCliente.value = clienteSelecionado;
+      const selectEstoque = document.getElementById("select-estoque");
+      const estoqueSelecionado = selectEstoque.value;
+      atualizarHTML("select-estoque", '<option value="">Nenhuma</option>' +
+        estoque.map(i => `<option value="${Number(i.id)}">${escapeHTML(i.nome)} (Saldo: ${escapeHTML(i.quantidade)})</option>`).join(""));
+      if (estoqueSelecionado && estoque.some(i => String(i.id) === estoqueSelecionado)) selectEstoque.value = estoqueSelecionado;
     }
 
     async function carregarTudo(silencioso = false) {
+      const sessao = getToken();
+      if (!sessao) return;
+      const selecaoAtiva = () => document.activeElement?.matches(".status-select, #select-cliente, #select-estoque, #filtro-status");
+      if (silencioso && selecaoAtiva()) return;
+      const pedido = ++requisicaoPainel;
       try {
-        const selecaoAtiva = () =>
-  document.activeElement?.matches(
-    ".status-select, #select-cliente, #select-estoque"
-  );
-
-if (silencioso && selecaoAtiva()) return;
-        const mostrarArquivadas = document.getElementById("chk-arquivadas").checked;
         const [clientes, estoque, todasOrdens] = await Promise.all([
-          api("/clientes"),
-          api("/estoque"),
-          api("/os?arquivadas=1"),
+          api("/clientes"), api("/estoque"), api("/os?arquivadas=1")
         ]);
-        if (silencioso && selecaoAtiva()) return;
-
-        const selectCliente = document.getElementById("select-cliente");
-        const clienteSelecionado = selectCliente.value;
-        selectCliente.innerHTML = clientes
-          .map((c) => `<option value="${c.id}">${escapeHTML(c.nome)}</option>`)
-          .join("");
-        if (clienteSelecionado) selectCliente.value = clienteSelecionado;
-
-        const selectEstoque = document.getElementById("select-estoque");
-        const estoqueSelecionado = selectEstoque.value;
-        selectEstoque.innerHTML =
-          `<option value="">Nenhuma</option>` +
-          estoque
-            .map((i) => `<option value="${i.id}">${escapeHTML(i.nome)} (Saldo: ${i.quantidade})</option>`)
-            .join("");
-        if (estoqueSelecionado) selectEstoque.value = estoqueSelecionado;
-
-        document.getElementById("lista-estoque").innerHTML = estoque
-          .map(
-            (i) => `
-          <tr>
-            <td>${escapeHTML(i.nome)}</td>
-            <td>R$ ${Number(i.preco_venda).toFixed(2)}</td>
-            <td>${i.quantidade}</td>
-            <td>${i.alerta_baixo ? "Estoque baixo" : "OK"}</td>
-          </tr>`
-          )
-          .join("");
-
-        renderizarResumoStatus(todasOrdens);
-
-        const ordensVisiveis = mostrarArquivadas
-          ? todasOrdens
-          : todasOrdens.filter((os) => !os.arquivada);
-
+        if (sessao !== getToken() || pedido < ultimaAplicada || (silencioso && selecaoAtiva())) return;
+        if (![clientes, estoque, todasOrdens].every(Array.isArray)) throw new Error("Não foi possível carregar os dados.");
+        ultimaAplicada = pedido;
         const novasAprovacoes = new Set();
-        ordensVisiveis.forEach((os) => {
+        todasOrdens.forEach(os => {
           const anterior = ultimoStatusPorId[os.id];
-          if (anterior && anterior !== os.status && os.status === "APROVADO") {
-            novasAprovacoes.add(os.id);
-          }
+          if (anterior && anterior !== os.status && os.status === "APROVADO") novasAprovacoes.add(os.id);
           ultimoStatusPorId[os.id] = os.status;
         });
-
-        document.getElementById("lista-os").innerHTML = ordensVisiveis
-          .map((os) => {
-            const destaque = novasAprovacoes.has(os.id) ? "aprovado-flash" : "";
-            const textoArquivar = os.arquivada ? "Restaurar" : "Arquivar";
-            const proximoArquivar = os.arquivada ? "false" : "true";
-
-            return `
-          <tr id="os-row-${os.id}" class="${destaque}">
-            <td>#${os.id}</td>
-            <td>${escapeHTML(os.cliente_nome)}</td>
-            <td>${escapeHTML(os.item_descricao)}</td>
-            <td>R$ ${Number(os.valor_total).toFixed(2)}</td>
-            <td>
-              <select id="status-os-${os.id}" class="status-select st-${escapeHTML(os.status)}" onchange="alterarStatus(${os.id}, this.value)">
-                ${STATUS_META.map(
-                  (s) =>
-                    `<option value="${s.key}" ${os.status === s.key ? "selected" : ""}>${s.key}</option>`
-                ).join("")}
-              </select>
-            </td>
-            <td><a href="/os-cliente/${encodeURIComponent(os.token_publico)}" target="_blank">Abrir link</a></td>
-            <td>
-              <div class="acoes-os">
-                <button type="button" onclick="verDetalhesOS(${os.id})">
-  Detalhes
-</button>
-                ${os.status === "ORCAMENTO" &&
-  !os.arquivada &&
-  os.estoque_baixado === 0
-  ? `<button type="button" onclick="editarOs(${os.id})">Editar</button>`
-  : ""}
-                <button class="btn-arquivar" onclick="alternarArquivar(${os.id}, ${proximoArquivar})">${textoArquivar}</button>
-                <button class="btn-excluir" onclick="excluirOs(${os.id})">Excluir</button>
-              </div>
-            </td>
-          </tr>`;
-          })
-          .join("");
-
-        novasAprovacoes.forEach((id) => {
-          setTimeout(() => {
-            const row = document.getElementById("os-row-" + id);
-            if (row) row.classList.remove("aprovado-flash");
-          }, 1800);
-        });
+        dadosPainel = { clientes, estoque, ordens: todasOrdens };
+        atualizarSelects(clientes, estoque);
+        renderizarPainel(novasAprovacoes);
       } catch (err) {
-        if (!silencioso) alert(err.message);
+        if (!silencioso && sessao === getToken()) alert(err.message);
       }
     }
+
+    document.getElementById("filtro-status").append(
+      ...STATUS_META.map(s => new Option(s.label, s.key))
+    );
 
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible" && getToken()) {
