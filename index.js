@@ -535,6 +535,248 @@ app.get("/os", autenticar, async (req, res) => {
   );
   res.json(lista);
 });
+
+app.get("/os/:id", autenticar, async (req, res) => {
+  try {
+    const empresaId = req.usuario.empresa_id;
+    const osId = Number(req.params.id);
+
+    if (
+      !Number.isInteger(osId) ||
+      osId <= 0 ||
+      osId > 2147483647
+    ) {
+      erroOS(400, "ID inválido.");
+    }
+
+    const resultado = await db.transacao(async (tx) => {
+      const os = await tx.get(
+        `SELECT * FROM ordens_servico
+         WHERE id = ? AND empresa_id = ?
+         FOR SHARE`,
+        [osId, empresaId]
+      );
+
+      if (!os) {
+        erroOS(404, "OS não encontrada.");
+      }
+
+      const pecas = await tx.all(
+        `SELECT op.estoque_id,
+                op.quantidade,
+                op.preco_unitario,
+                e.nome
+         FROM os_pecas op
+         JOIN estoque e ON e.id = op.estoque_id
+         AND e.empresa_id = ?
+         WHERE op.os_id = ?
+         ORDER BY op.id`,
+        [empresaId, osId]
+      );
+
+      return { ...os, pecas };
+    });
+
+    res.json(resultado);
+
+  } catch (erro) {
+    responderErroOS(res, erro);
+  }
+});
+
+app.put("/os/:id", autenticar, async (req, res) => {
+  try {
+    const empresaId = req.usuario.empresa_id;
+    const osId = Number(req.params.id);
+
+    const {
+      cliente_id,
+      item_descricao,
+      identificador,
+      defeito_relatado,
+      valor_mao_obra,
+      pecas,
+      token_original
+    } = req.body;
+
+    const clienteId = Number(cliente_id);
+    const maoObra = Number(valor_mao_obra ?? 0);
+
+    if (
+      !Number.isInteger(osId) ||
+      osId <= 0 ||
+      osId > 2147483647 ||
+      !Number.isInteger(clienteId) ||
+      clienteId <= 0 ||
+      clienteId > 2147483647
+    ) {
+      erroOS(400, "ID inválido.");
+    }
+
+    if (
+      typeof item_descricao !== "string" ||
+      !item_descricao.trim()
+    ) {
+      erroOS(400, "Descrição obrigatória.");
+    }
+
+    if (!Number.isFinite(maoObra) || maoObra < 0) {
+      erroOS(400, "Valor da mão de obra inválido.");
+    }
+
+    if (!Array.isArray(pecas)) {
+      erroOS(400, "Lista de peças inválida.");
+    }
+
+    const resultado = await db.transacao(async (tx) => {
+      const os = await tx.get(
+        `SELECT * FROM ordens_servico
+         WHERE id = ? AND empresa_id = ?
+         FOR UPDATE`,
+        [osId, empresaId]
+      );
+
+      if (!os) {
+        erroOS(404, "Ordem não encontrada.");
+      }
+
+      if (
+        os.status !== "ORCAMENTO" ||
+        os.estoque_baixado !== 0 ||
+        os.arquivada === 1
+      ) {
+        erroOS(409, "Somente orçamentos ativos podem ser editados.");
+      }
+
+      if (token_original !== os.token_publico) {
+        erroOS(409, "Este orçamento foi alterado. Atualize a página.");
+      }
+
+      const cliente = await tx.get(
+        "SELECT id FROM clientes WHERE id = ? AND empresa_id = ?",
+        [clienteId, empresaId]
+      );
+
+      if (!cliente) {
+        erroOS(404, "Cliente não encontrado.");
+      }
+
+      const pecasValidadas = [];
+      let totalPecas = 0;
+
+      for (const p of pecas) {
+        const estoqueId = Number(p?.estoque_id);
+        const quantidade = Number(p?.quantidade);
+
+        if (
+          !Number.isInteger(estoqueId) ||
+          estoqueId <= 0 ||
+          estoqueId > 2147483647 ||
+          !Number.isInteger(quantidade) ||
+          quantidade <= 0 ||
+          quantidade > 2147483647
+        ) {
+          erroOS(400, "Peça ou quantidade inválida.");
+        }
+
+        const item = await tx.get(
+          "SELECT * FROM estoque WHERE id = ? AND empresa_id = ?",
+          [estoqueId, empresaId]
+        );
+
+        if (!item) {
+          erroOS(400, "Peça não encontrada.");
+        }
+
+        if (
+          !Number.isFinite(item.preco_venda) ||
+          item.preco_venda < 0
+        ) {
+          erroOS(409, "Preço da peça inválido.");
+        }
+
+        totalPecas += item.preco_venda * quantidade;
+
+        pecasValidadas.push({
+          estoque_id: estoqueId,
+          quantidade,
+          preco_unitario: item.preco_venda
+        });
+      }
+
+      const valorTotal = maoObra + totalPecas;
+
+      if (!Number.isFinite(valorTotal)) {
+        erroOS(400, "Valor total inválido.");
+      }
+
+      const novoToken = crypto.randomBytes(24).toString("hex");
+
+      await tx.run(
+        "DELETE FROM os_pecas WHERE os_id = ?",
+        [osId]
+      );
+
+      for (const p of pecasValidadas) {
+        await tx.run(
+          `INSERT INTO os_pecas
+           (os_id, estoque_id, quantidade, preco_unitario)
+           VALUES (?, ?, ?, ?)`,
+          [
+            osId,
+            p.estoque_id,
+            p.quantidade,
+            p.preco_unitario
+          ]
+        );
+      }
+
+      await tx.run(
+        `UPDATE ordens_servico
+         SET cliente_id = ?,
+             item_descricao = ?,
+             identificador = ?,
+             defeito_relatado = ?,
+             valor_mao_obra = ?,
+             valor_total = ?,
+             token_publico = ?,
+             atualizado_em = CURRENT_TIMESTAMP
+         WHERE id = ? AND empresa_id = ?`,
+        [
+          clienteId,
+          item_descricao.trim(),
+          identificador || null,
+          defeito_relatado || null,
+          maoObra,
+          valorTotal,
+          novoToken,
+          osId,
+          empresaId
+        ]
+      );
+
+      return {
+        mensagem: "Orçamento atualizado com sucesso.",
+        id: osId,
+        valor_total: valorTotal,
+        token_publico: novoToken,
+        link_acompanhamento: `/os-cliente/${novoToken}`
+      };
+    });
+
+    notificarEmpresa(empresaId, {
+      tipo: "OS_ATUALIZADA",
+      osId,
+      status: "ORCAMENTO"
+    });
+
+    res.json(resultado);
+
+  } catch (erro) {
+    responderErroOS(res, erro);
+  }
+});
+
 app.patch("/os/:id/status", autenticar, async (req, res) => {
   try {
     const { status } = req.body;

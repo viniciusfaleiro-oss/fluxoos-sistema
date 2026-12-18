@@ -111,6 +111,15 @@
           </label>
           <label>Item / Serviço <input type="text" name="item_descricao" required /></label>
           <label>
+  Identificador / Número de série
+  <input type="text" name="identificador" />
+</label>
+
+<label>
+  Defeito relatado
+  <input type="text" name="defeito_relatado" />
+</label>
+          <label>
             Peça do estoque
             <select name="estoque_id" id="select-estoque">
               <option value="">Nenhuma</option>
@@ -121,6 +130,83 @@
           <div><button type="submit">Salvar OS</button></div>
         </form>
       </div>
+
+      <dialog id="dialog-detalhes-os"
+  style="width:min(760px, 85vw); max-height:80vh; overflow:auto; border:1px solid #cbd5e1; border-radius:10px; padding:20px;">
+
+  <div class="header-os">
+    <h2 id="titulo-detalhes-os">Detalhes da OS</h2>
+
+    <button type="button"
+      class="btn-arquivar"
+      onclick="document.getElementById('dialog-detalhes-os').close()">
+      Fechar
+    </button>
+  </div>
+
+  <div id="conteudo-detalhes-os"></div>
+
+</dialog>
+
+      <div class="card hidden" id="card-editar-os">
+  <h2 id="titulo-editar-os">Editar orçamento</h2>
+
+  <form id="form-editar-os" class="grid-2">
+
+    <label>
+      Cliente
+      <select name="cliente_id" id="editar-select-cliente" required></select>
+    </label>
+
+    <label>
+      Item / Serviço
+      <input type="text" name="item_descricao" required />
+    </label>
+
+    <label>
+      Identificador / Número de série
+      <input type="text" name="identificador" />
+    </label>
+
+    <label>
+      Defeito relatado
+      <input type="text" name="defeito_relatado" />
+    </label>
+
+    <label>
+      Mão de obra (R$)
+      <input type="number" name="valor_mao_obra" min="0" step="0.01" required />
+    </label>
+
+    <div style="grid-column: 1 / -1;">
+      <h3>Peças do orçamento</h3>
+
+      <div id="editar-pecas"></div>
+
+      <button type="button" onclick="adicionarPecaEdicao()">
+        + Adicionar peça
+      </button>
+    </div>
+
+    <div style="grid-column: 1 / -1;">
+      <small>
+        Os valores serão recalculados ao salvar e um novo link
+        de acompanhamento será gerado.
+      </small>
+    </div>
+
+    <div class="acoes-os" style="grid-column: 1 / -1;">
+      <button type="submit" id="btn-salvar-edicao">
+        Salvar alterações
+      </button>
+
+      <button type="button" class="btn-arquivar" onclick="cancelarEdicaoOS()">
+        Cancelar edição
+      </button>
+    </div>
+
+  </form>
+</div>
 
       <div class="card">
         <div class="header-os">
@@ -183,6 +269,7 @@
     }
 
     function sair() {
+      cancelarEdicaoOS(true);
       localStorage.removeItem(TOKEN_KEY);
       ultimoStatusPorId = {};
       pararSincronizacao();
@@ -326,6 +413,8 @@
           cliente_id: Number(fd.get("cliente_id")),
           status: fd.get("status"),
           item_descricao: fd.get("item_descricao"),
+          identificador: fd.get("identificador"),
+defeito_relatado: fd.get("defeito_relatado"),
           valor_mao_obra: Number(fd.get("valor_mao_obra") || 0),
           pecas: estId
             ? [{ estoque_id: Number(estId), quantidade: Number(fd.get("qtd_peca") || 1) }]
@@ -338,6 +427,328 @@
         alert(err.message);
       }
     });
+
+    let osEmEdicao = null;
+let estoqueParaEdicao = [];
+let versaoAberturaEdicao = 0;
+let salvandoEdicao = false;
+
+function adicionarPecaEdicao(peca = {}) {
+  if (!osEmEdicao) return;
+
+  const linha = document.createElement("div");
+  linha.className = "linha-peca-edicao";
+  linha.style.cssText =
+    "display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;";
+
+  const campoPeca = document.createElement("label");
+  campoPeca.textContent = "Peça";
+  campoPeca.style.flex = "2 1 200px";
+
+  const select = document.createElement("select");
+  select.className = "peca-edicao-id";
+  select.required = true;
+
+  select.add(new Option("Selecione uma peça", ""));
+
+  estoqueParaEdicao.forEach(item => {
+    select.add(new Option(
+      `${item.nome} — R$ ${Number(item.preco_venda).toFixed(2)} (Saldo: ${item.quantidade})`,
+      String(item.id)
+    ));
+  });
+
+  select.value = String(peca.estoque_id ?? "");
+  campoPeca.appendChild(select);
+
+  const campoQtd = document.createElement("label");
+  campoQtd.textContent = "Quantidade";
+  campoQtd.style.flex = "1 1 80px";
+
+  const quantidade = document.createElement("input");
+  quantidade.type = "number";
+  quantidade.className = "peca-edicao-qtd";
+  quantidade.min = "1";
+  quantidade.step = "1";
+  quantidade.max = "2147483647";
+  quantidade.required = true;
+  quantidade.value = peca.quantidade ?? 1;
+
+  campoQtd.appendChild(quantidade);
+
+  const remover = document.createElement("button");
+  remover.type = "button";
+  remover.className = "btn-excluir";
+  remover.textContent = "Remover";
+  remover.style.marginBottom = "10px";
+  remover.onclick = () => linha.remove();
+
+  linha.append(campoPeca, campoQtd, remover);
+
+  document.getElementById("editar-pecas").appendChild(linha);
+}
+
+async function verDetalhesOS(id) {
+  const sessao = getToken();
+
+  try {
+    const [os, clientes] = await Promise.all([
+      api("/os/" + id),
+      api("/clientes")
+    ]);
+
+    if (sessao !== getToken()) return;
+
+    const cliente = clientes.find(c => c.id === os.cliente_id);
+
+    const moeda = valor => Number(valor).toLocaleString("pt-BR", {
+      style: "currency",
+      currency: "BRL"
+    });
+
+    const data = valor => valor
+      ? new Date(valor).toLocaleString("pt-BR")
+      : "Não informado";
+
+    const campo = (titulo, valor) => `
+      <div>
+        <strong>${titulo}</strong>
+        <div>${escapeHTML(valor == null || valor === "" ? "Não informado" : valor)}</div>
+      </div>
+    `;
+
+    const pecas = os.pecas.map(p => `
+      <tr>
+        <td>${escapeHTML(p.nome)}</td>
+        <td>${escapeHTML(p.quantidade)}</td>
+        <td>${moeda(p.preco_unitario)}</td>
+        <td>${moeda(p.preco_unitario * p.quantidade)}</td>
+      </tr>
+    `).join("");
+
+    document.getElementById("titulo-detalhes-os").textContent =
+      "Detalhes da OS #" + os.id;
+
+    document.getElementById("conteudo-detalhes-os").innerHTML = `
+      <div class="grid-2">
+        ${campo("Cliente", cliente?.nome)}
+        ${campo("Telefone", cliente?.telefone)}
+        ${campo("Item / Serviço", os.item_descricao)}
+        ${campo("Identificador", os.identificador)}
+        ${campo("Defeito relatado", os.defeito_relatado)}
+        ${campo("Status", os.status)}
+        ${campo("Criado em", data(os.criado_em))}
+        ${campo("Última atualização", data(os.atualizado_em))}
+        ${campo("Arquivada", os.arquivada ? "Sim" : "Não")}
+        ${campo("Estoque baixado", os.estoque_baixado ? "Sim" : "Não")}
+      </div>
+
+      <h3>Peças utilizadas</h3>
+
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Peça</th>
+              <th>Qtd.</th>
+              <th>Valor unitário</th>
+              <th>Subtotal</th>
+            </tr>
+          </thead>
+
+          <tbody>
+            ${pecas || '<tr><td colspan="4">Nenhuma peça</td></tr>'}
+          </tbody>
+        </table>
+      </div>
+
+      <p>Mão de obra: <strong>${moeda(os.valor_mao_obra)}</strong></p>
+
+      <h3>Total: ${moeda(os.valor_total)}</h3>
+
+      <a href="/os-cliente/${encodeURIComponent(os.token_publico)}"
+        target="_blank" rel="noopener noreferrer">
+        Abrir link do cliente
+      </a>
+    `;
+
+    const dialog = document.getElementById("dialog-detalhes-os");
+
+    if (!dialog.open) dialog.showModal();
+
+  } catch (err) {
+    alert(err.message);
+  }
+}
+
+async function editarOs(id) {
+  if (salvandoEdicao) return;
+
+  if (
+    osEmEdicao &&
+    !confirm("Descartar a edição atual?")
+  ) {
+    return;
+  }
+
+  const sessao = getToken();
+  const pedido = ++versaoAberturaEdicao;
+
+  try {
+    const [os, clientes, estoque] = await Promise.all([
+      api("/os/" + id),
+      api("/clientes"),
+      api("/estoque")
+    ]);
+
+    if (
+      pedido !== versaoAberturaEdicao ||
+      sessao !== getToken()
+    ) return;
+
+    if (
+      os.status !== "ORCAMENTO" ||
+      os.estoque_baixado !== 0 ||
+      os.arquivada
+    ) {
+      throw new Error("Somente orçamentos ativos podem ser editados.");
+    }
+
+    if (!Array.isArray(os.pecas)) {
+      throw new Error("Não foi possível carregar as peças.");
+    }
+
+    const form = document.getElementById("form-editar-os");
+    form.reset();
+
+    const selectCliente = document.getElementById("editar-select-cliente");
+
+    selectCliente.replaceChildren(
+      ...clientes.map(c => new Option(c.nome, String(c.id)))
+    );
+
+    form.elements.cliente_id.value = String(os.cliente_id);
+    form.elements.item_descricao.value = os.item_descricao;
+    form.elements.identificador.value = os.identificador || "";
+    form.elements.defeito_relatado.value = os.defeito_relatado || "";
+    form.elements.valor_mao_obra.value = os.valor_mao_obra;
+
+    estoqueParaEdicao = estoque;
+
+    osEmEdicao = {
+      id: os.id,
+      token_original: os.token_publico,
+      sessao
+    };
+
+    document.getElementById("editar-pecas").replaceChildren();
+
+    os.pecas.forEach(peca => adicionarPecaEdicao(peca));
+
+    document.getElementById("titulo-editar-os").textContent =
+      "Editar orçamento #" + os.id;
+
+    const card = document.getElementById("card-editar-os");
+    card.classList.remove("hidden");
+    card.scrollIntoView({ behavior: "smooth" });
+
+  } catch (err) {
+    if (
+      pedido === versaoAberturaEdicao &&
+      sessao === getToken()
+    ) {
+      alert(err.message);
+    }
+  }
+}
+
+function cancelarEdicaoOS(forcar = false) {
+  if (salvandoEdicao && !forcar) return;
+
+  versaoAberturaEdicao++;
+  osEmEdicao = null;
+  estoqueParaEdicao = [];
+
+  document.getElementById("form-editar-os").reset();
+  document.getElementById("editar-pecas").replaceChildren();
+  document.getElementById("editar-select-cliente").replaceChildren();
+
+  document.getElementById("card-editar-os")
+    .classList.add("hidden");
+}
+
+document.getElementById("form-editar-os")
+  .addEventListener("submit", async (e) => {
+    e.preventDefault();
+
+    if (!osEmEdicao || salvandoEdicao) return;
+
+    const atual = osEmEdicao;
+
+    if (atual.sessao !== getToken()) {
+      cancelarEdicaoOS(true);
+      return;
+    }
+
+    const fd = new FormData(e.target);
+
+    const pecas = Array.from(
+      document.querySelectorAll(".linha-peca-edicao")
+    ).map(linha => ({
+      estoque_id: Number(
+        linha.querySelector(".peca-edicao-id").value
+      ),
+      quantidade: Number(
+        linha.querySelector(".peca-edicao-qtd").value
+      )
+    }));
+
+    const payload = {
+      cliente_id: Number(fd.get("cliente_id")),
+      item_descricao: fd.get("item_descricao"),
+      identificador: fd.get("identificador"),
+      defeito_relatado: fd.get("defeito_relatado"),
+      valor_mao_obra: Number(fd.get("valor_mao_obra")),
+      token_original: atual.token_original,
+      pecas
+    };
+
+    const botao = document.getElementById("btn-salvar-edicao");
+
+    salvandoEdicao = true;
+    botao.disabled = true;
+
+    try {
+      await api("/os/" + atual.id, {
+        method: "PUT",
+        body: JSON.stringify(payload)
+      });
+
+      if (
+        osEmEdicao !== atual ||
+        atual.sessao !== getToken()
+      ) return;
+
+      cancelarEdicaoOS(true);
+
+      alert(
+        "Orçamento atualizado! Um novo link foi gerado."
+      );
+
+      await carregarTudo();
+
+    } catch (err) {
+      if (
+        osEmEdicao === atual &&
+        atual.sessao === getToken()
+      ) {
+        alert(err.message);
+      }
+    } finally {
+      salvandoEdicao = false;
+      botao.disabled = false;
+    }
+  });
 
     async function alterarStatus(id, status) {
       try {
@@ -401,12 +812,19 @@
 
     async function carregarTudo(silencioso = false) {
       try {
+        const selecaoAtiva = () =>
+  document.activeElement?.matches(
+    ".status-select, #select-cliente, #select-estoque"
+  );
+
+if (silencioso && selecaoAtiva()) return;
         const mostrarArquivadas = document.getElementById("chk-arquivadas").checked;
         const [clientes, estoque, todasOrdens] = await Promise.all([
           api("/clientes"),
           api("/estoque"),
           api("/os?arquivadas=1"),
         ]);
+        if (silencioso && selecaoAtiva()) return;
 
         const selectCliente = document.getElementById("select-cliente");
         const clienteSelecionado = selectCliente.value;
@@ -474,6 +892,14 @@
             <td><a href="/os-cliente/${encodeURIComponent(os.token_publico)}" target="_blank">Abrir link</a></td>
             <td>
               <div class="acoes-os">
+                <button type="button" onclick="verDetalhesOS(${os.id})">
+  Detalhes
+</button>
+                ${os.status === "ORCAMENTO" &&
+  !os.arquivada &&
+  os.estoque_baixado === 0
+  ? `<button type="button" onclick="editarOs(${os.id})">Editar</button>`
+  : ""}
                 <button class="btn-arquivar" onclick="alternarArquivar(${os.id}, ${proximoArquivar})">${textoArquivar}</button>
                 <button class="btn-excluir" onclick="excluirOs(${os.id})">Excluir</button>
               </div>
