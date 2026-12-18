@@ -136,6 +136,29 @@
     input:focus,select:focus,textarea:focus { border-color: #6f8bf2; box-shadow: 0 0 0 3px #e8edff; }
     textarea { resize: vertical; min-height: 85px; }
     .table-equipamentos { min-width: 650px; }
+    .table-estoque { min-width: 850px; }
+    .table-estoque td:nth-child(2) { min-width: 145px; }
+    .table-movimentacoes { min-width: 790px; }
+    .table-movimentacoes td:last-child { white-space: normal; min-width: 150px; overflow-wrap: anywhere; }
+    .estoque-metrics .metric-value { font-size: clamp(19px, 2vw, 27px); overflow-wrap: anywhere; }
+    .estoque-form { display:grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap:14px; }
+    .estoque-form label { margin-bottom:0; }
+    .estoque-form .form-actions, .estoque-form .notice { grid-column: 1/-1; }
+    .notice { padding: 11px 13px; color:#526177; background:#f7f9fc; border:1px solid var(--border); border-radius:8px; font-size:12px; }
+    .mov-positivo { color:#27764d; font-weight:700; }
+    .mov-negativo { color:#b14b59; font-weight:700; }
+    .mensagem-erro { color:#b14b59; }
+    #dialog-historico-estoque { width: min(1080px, calc(100vw - 30px)); }
+    #dialog-movimentar-estoque { width: min(510px, calc(100vw - 30px)); }
+    #dialog-movimentar-estoque .notice { margin-bottom:14px; }
+    #historico-estoque-rodape { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; margin-top:15px; }
+    @media (max-width: 780px) {
+      .estoque-form { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    }
+    @media (max-width: 480px) {
+      .estoque-form { grid-template-columns: 1fr; }
+      .estoque-metrics .metric-value { font-size:20px; }
+    }
     .details-fields { padding: 16px; background: #f7f9fc; border-radius: 9px; margin-bottom: 18px; }
     .details-fields div { overflow-wrap: anywhere; }
     .details-fields strong { color: var(--muted); font-size: 12px; }
@@ -501,29 +524,56 @@
           </div>
         </section>
         <section class="page hidden" data-page="estoque">
-          <div class="workspace-grid">
-            <div class="card">
-              <div class="card-header"><h2>Nova peça no estoque</h2></div>
-              <form id="form-estoque">
-                <label>Nome da peça <input type="text" name="nome" required></label>
-                <label>Preço de venda (R$) <input type="number" step="0.01" min="0" name="preco_venda" required></label>
-                <label>Quantidade <input type="number" min="0" step="1" name="quantidade" value="1" required></label>
-                <label>Estoque mínimo <input type="number" min="0" step="1" name="estoque_minimo" value="1" required></label>
-                <button type="submit">Adicionar peça</button>
-              </form>
+          <div class="metrics estoque-metrics" aria-label="Indicadores de estoque">
+            <article class="metric">
+              <div class="metric-top"><span>Peças cadastradas</span><span class="metric-icon" aria-hidden="true">▧</span></div>
+              <strong class="metric-value" id="estoque-metric-produtos">—</strong><span class="metric-sub">Tipos de peças</span>
+            </article>
+            <article class="metric">
+              <div class="metric-top"><span>Unidades disponíveis</span><span class="metric-icon" aria-hidden="true">▤</span></div>
+              <strong class="metric-value" id="estoque-metric-unidades">—</strong><span class="metric-sub" id="estoque-metric-alertas">—</span>
+            </article>
+            <article class="metric">
+              <div class="metric-top"><span>Valor a custo</span><span class="metric-icon" aria-hidden="true">R$</span></div>
+              <strong class="metric-value" id="estoque-metric-custo">—</strong><span class="metric-sub">Com base no custo cadastrado</span>
+            </article>
+            <article class="metric">
+              <div class="metric-top"><span>Valor potencial de venda</span><span class="metric-icon" aria-hidden="true">R$</span></div>
+              <strong class="metric-value" id="estoque-metric-venda">—</strong><span class="metric-sub">Não representa faturamento</span>
+            </article>
+          </div>
+          <details class="card form-disclosure" id="card-form-estoque">
+            <summary id="titulo-form-estoque">Cadastrar peça</summary>
+            <form id="form-estoque" class="estoque-form">
+              <label>Nome da peça <input type="text" name="nome" maxlength="150" required></label>
+              <label>Código (opcional) <input type="text" name="codigo" maxlength="100"></label>
+              <label>Preço de custo (R$) <input type="number" step="0.01" min="0" name="preco_custo" value="0" required></label>
+              <label>Preço de venda (R$) <input type="number" step="0.01" min="0" name="preco_venda" required></label>
+              <label id="campo-quantidade-inicial-estoque">Quantidade inicial <input type="number" min="0" max="2147483647" step="1" name="quantidade" value="1" required></label>
+              <label>Estoque mínimo <input type="number" min="0" max="2147483647" step="1" name="estoque_minimo" value="1" required></label>
+              <p id="saldo-edicao-estoque" class="notice hidden"></p>
+              <div class="form-actions">
+                <button type="submit" id="btn-estoque-salvar">Adicionar peça</button>
+                <button class="btn-secondary hidden" id="btn-estoque-cancelar" type="button" onclick="cancelarEdicaoEstoque()">Cancelar edição</button>
+              </div>
+            </form>
+          </details>
+          <div class="card">
+            <div class="card-header"><div><h2>Controle de estoque</h2><p id="total-estoque">Carregando...</p></div>
+              <button class="btn-primary" type="button" onclick="abrirCadastroEstoque()">+ Nova peça</button>
             </div>
-            <div class="card">
-              <div class="card-header"><div><h2>Controle de estoque</h2><p id="total-estoque">Carregando...</p></div></div>
-              <div class="toolbar">
-                <input class="search" id="busca-estoque" type="search" placeholder="Buscar por ID, peça ou código" aria-label="Buscar peça" oninput="filtrarEstoque()">
-                <label class="inline"><input type="checkbox" id="chk-estoque-baixo" onchange="filtrarEstoque()">Somente estoque baixo</label>
-              </div>
-              <div class="table-wrap">
-                <table><thead><tr><th>ID</th><th>Peça</th><th>Venda</th><th>Saldo</th><th>Mínimo</th><th>Situação</th></tr></thead><tbody id="lista-estoque"><tr><td colspan="6" class="empty">Carregando...</td></tr></tbody></table>
-              </div>
+            <div class="toolbar">
+              <input class="search" id="busca-estoque" type="search" placeholder="Buscar por ID, peça ou código" aria-label="Buscar peça" oninput="filtrarEstoque()">
+              <label class="inline"><input type="checkbox" id="chk-estoque-baixo" onchange="filtrarEstoque()">Somente estoque baixo</label>
+            </div>
+            <div class="table-wrap">
+              <table class="table-estoque"><thead><tr><th>ID</th><th>Peça / Código</th><th>Custo</th><th>Venda</th><th>Saldo</th><th>Mínimo</th><th>Situação</th><th>Ações</th></tr></thead>
+                <tbody id="lista-estoque"><tr><td colspan="8" class="empty">Carregando...</td></tr></tbody>
+              </table>
             </div>
           </div>
         </section>
+
       </div>
       <dialog id="dialog-detalhes-cliente">
   <div class="header-os">
@@ -540,6 +590,42 @@
       <dialog id="dialog-detalhes-equipamento" aria-labelledby="titulo-detalhes-equipamento">
         <div class="header-os"><h2 id="titulo-detalhes-equipamento">Detalhes do equipamento</h2><button type="button" class="btn-arquivar" onclick="document.getElementById('dialog-detalhes-equipamento').close()">Fechar</button></div>
         <div id="conteudo-detalhes-equipamento"></div>
+      </dialog>
+      <dialog id="dialog-movimentar-estoque" aria-labelledby="titulo-movimentar-estoque">
+        <div class="header-os">
+          <div><h2 id="titulo-movimentar-estoque">Movimentar peça</h2><p class="muted" id="nome-movimentar-estoque"></p></div>
+          <button type="button" id="btn-fechar-movimento" class="btn-secondary" onclick="document.getElementById('dialog-movimentar-estoque').close()">Fechar</button>
+        </div>
+        <div class="notice" id="saldo-movimentar-estoque" aria-live="polite"></div>
+        <form id="form-movimentar-estoque" class="grid-2">
+          <label>Tipo de movimentação
+            <select name="tipo" id="tipo-movimento-estoque" required>
+              <option value="ENTRADA">Entrada de peças</option>
+              <option value="SAIDA">Saída de peças</option>
+            </select>
+          </label>
+          <label>Quantidade <input type="number" name="quantidade" id="qtd-movimento-estoque" min="1" max="2147483647" step="1" value="1" required></label>
+          <label style="grid-column:1/-1">Motivo <textarea name="motivo" maxlength="300" placeholder="Ex.: Compra de fornecedor, perda ou ajuste de inventário" required></textarea></label>
+          <p class="muted" style="grid-column:1/-1" id="previa-movimento-estoque" aria-live="polite"></p>
+          <div class="form-actions"><button type="submit" id="btn-salvar-movimento">Registrar movimentação</button></div>
+        </form>
+      </dialog>
+      <dialog id="dialog-historico-estoque" aria-labelledby="titulo-historico-estoque">
+        <div class="header-os">
+          <div><h2 id="titulo-historico-estoque">Histórico de movimentações</h2><p class="muted" id="nome-historico-estoque"></p></div>
+          <button type="button" class="btn-secondary" onclick="document.getElementById('dialog-historico-estoque').close()">Fechar</button>
+        </div>
+        <div id="info-historico-estoque"></div>
+        <div class="table-wrap">
+          <table class="table-movimentacoes">
+            <thead><tr><th>Data e hora</th><th>Movimentação</th><th>Qtd.</th><th>Saldo anterior</th><th>Saldo após</th><th>Responsável</th><th>Motivo / OS</th></tr></thead>
+            <tbody id="lista-historico-estoque"></tbody>
+          </table>
+        </div>
+        <div id="historico-estoque-rodape">
+          <p class="muted" id="status-historico-estoque" aria-live="polite"></p>
+          <button type="button" class="btn-secondary hidden" id="btn-mais-historico" onclick="carregarPaginaHistoricoEstoque()">Carregar mais</button>
+        </div>
       </dialog>
       <dialog id="dialog-detalhes-os" aria-labelledby="titulo-detalhes-os">
         <div class="header-os"><h2 id="titulo-detalhes-os">Detalhes da OS</h2><button type="button" class="btn-arquivar" onclick="document.getElementById('dialog-detalhes-os').close()">Fechar</button></div>
@@ -584,6 +670,7 @@ function escapeHTML(valor) {
       localStorage.removeItem(TOKEN_KEY);
       ultimoStatusPorId = {};
       pararSincronizacao();
+      limparEstadoEstoque();
       limparDadosPainel();
       atualizarAuth();
       cancelarEdicaoCliente(true);
@@ -825,19 +912,330 @@ document.getElementById("form-cliente")
       botao.disabled = false;
     }
   });
-    document.getElementById("form-estoque").addEventListener("submit", async (e) => {
+    let estoqueEmEdicao = null;
+    let salvandoEstoque = null;
+    let movimentoEstoqueAtual = null;
+    let historicoEstoqueAtual = null;
+    const exclusoesEstoque = new Map();
+
+    function buscarPecaEstoque(id) {
+      return dadosPainel.estoque.find(i => Number(i.id) === Number(id));
+    }
+
+    function abrirCadastroEstoque() {
+      if (salvandoEstoque) return;
+      if (estoqueEmEdicao && !confirm("Descartar a edição atual da peça?")) return;
+      cancelarEdicaoEstoque();
+      const card = document.getElementById("card-form-estoque");
+      card.open = true;
+      card.scrollIntoView({ behavior:"smooth", block:"start" });
+      document.getElementById("form-estoque").elements.nome.focus();
+    }
+
+    function editarPecaEstoque(id) {
+      if (salvandoEstoque) return;
+      if (estoqueEmEdicao && Number(estoqueEmEdicao.id) !== Number(id) &&
+          !confirm("Descartar a edição atual da peça?")) return;
+      const item = buscarPecaEstoque(id);
+      if (!item) return alert("Peça não encontrada.");
+      const form = document.getElementById("form-estoque");
+      estoqueEmEdicao = { id:item.id, sessao:getToken() };
+      for (const nome of ["nome", "codigo", "preco_custo", "preco_venda", "estoque_minimo"]) {
+        form.elements[nome].value = item[nome] ?? (nome === "preco_custo" ? 0 : "");
+      }
+      form.elements.quantidade.disabled = true;
+      document.getElementById("campo-quantidade-inicial-estoque").classList.add("hidden");
+      document.getElementById("saldo-edicao-estoque").classList.remove("hidden");
+      document.getElementById("titulo-form-estoque").textContent = "Editar peça #" + item.id;
+      document.getElementById("btn-estoque-salvar").textContent = "Salvar alterações";
+      document.getElementById("btn-estoque-cancelar").classList.remove("hidden");
+      atualizarSaldoEdicaoEstoque();
+      const card = document.getElementById("card-form-estoque");
+      card.open = true;
+      card.scrollIntoView({ behavior:"smooth", block:"start" });
+      form.elements.nome.focus();
+    }
+
+    function atualizarSaldoEdicaoEstoque() {
+      if (!estoqueEmEdicao) return;
+      const item = buscarPecaEstoque(estoqueEmEdicao.id);
+      document.getElementById("saldo-edicao-estoque").textContent = item
+        ? `Saldo atual: ${item.quantidade} unidade(s). Use Movimentar para registrar entradas ou saídas.`
+        : "Peça indisponível.";
+    }
+
+    function cancelarEdicaoEstoque(forcar = false) {
+      if (salvandoEstoque && !forcar) return;
+      estoqueEmEdicao = null;
+      const form = document.getElementById("form-estoque");
+      form.reset();
+      form.elements.quantidade.disabled = false;
+      document.getElementById("campo-quantidade-inicial-estoque").classList.remove("hidden");
+      document.getElementById("saldo-edicao-estoque").classList.add("hidden");
+      document.getElementById("saldo-edicao-estoque").textContent = "";
+      document.getElementById("titulo-form-estoque").textContent = "Cadastrar peça";
+      document.getElementById("btn-estoque-salvar").textContent = "Adicionar peça";
+      document.getElementById("btn-estoque-cancelar").classList.add("hidden");
+    }
+
+    document.getElementById("form-estoque").addEventListener("submit", async e => {
       e.preventDefault();
+      if (salvandoEstoque) return;
+      const sessao = getToken();
+      if (!sessao) return;
+      const edicao = estoqueEmEdicao;
+      if (edicao && edicao.sessao !== sessao) return cancelarEdicaoEstoque(true);
+      const dados = Object.fromEntries(new FormData(e.target));
+      if (edicao) delete dados.quantidade;
+      const operacao = { sessao };
+      salvandoEstoque = operacao;
+      const botao = document.getElementById("btn-estoque-salvar");
+      botao.disabled = true;
       try {
-        await api("/estoque", {
-          method: "POST",
-          body: JSON.stringify(Object.fromEntries(new FormData(e.target))),
+        await api(edicao ? "/estoque/" + edicao.id : "/estoque", {
+          method: edicao ? "PUT" : "POST",
+          body: JSON.stringify(dados)
         });
+        if (sessao !== getToken() || salvandoEstoque !== operacao) return;
+        cancelarEdicaoEstoque(true);
+        document.getElementById("card-form-estoque").open = false;
+        await carregarTudo();
+      } catch (err) {
+        if (sessao === getToken() && salvandoEstoque === operacao) alert(err.message);
+      } finally {
+        if (salvandoEstoque === operacao) {
+          salvandoEstoque = null;
+          botao.disabled = false;
+        }
+      }
+    });
+
+    async function excluirPecaEstoque(id) {
+      const sessao = getToken();
+      const chave = Number(id);
+      if (!sessao || exclusoesEstoque.has(chave) ||
+          !confirm("Excluir a peça #" + id + " permanentemente? Somente peças sem saldo, vínculos ou histórico podem ser excluídas.")) return;
+      const operacao = { sessao };
+      exclusoesEstoque.set(chave, operacao);
+      try {
+        await api("/estoque/" + id, { method:"DELETE" });
+        if (sessao !== getToken() || exclusoesEstoque.get(chave) !== operacao) return;
+        if (Number(estoqueEmEdicao?.id) === chave) cancelarEdicaoEstoque(true);
+        await carregarTudo();
+      } catch (err) {
+        if (sessao === getToken() && exclusoesEstoque.get(chave) === operacao) alert(err.message);
+      } finally {
+        if (exclusoesEstoque.get(chave) === operacao) exclusoesEstoque.delete(chave);
+      }
+    }
+
+    function abrirMovimentacaoEstoque(id) {
+      if (movimentoEstoqueAtual?.salvando) return;
+      const item = buscarPecaEstoque(id);
+      const sessao = getToken();
+      if (!sessao || !item) return alert("Peça não encontrada.");
+      movimentoEstoqueAtual = { id:item.id, sessao, salvando:false };
+      const form = document.getElementById("form-movimentar-estoque");
+      form.reset();
+      document.getElementById("nome-movimentar-estoque").textContent = `#${item.id} · ${item.nome}`;
+      document.getElementById("btn-salvar-movimento").disabled = false;
+      document.getElementById("btn-fechar-movimento").disabled = false;
+      const dialog = document.getElementById("dialog-movimentar-estoque");
+      if (!dialog.open) dialog.showModal();
+      atualizarPreviaMovimentoEstoque();
+    }
+
+    function atualizarPreviaMovimentoEstoque() {
+      if (!movimentoEstoqueAtual) return;
+      const item = buscarPecaEstoque(movimentoEstoqueAtual.id);
+      const saldo = document.getElementById("saldo-movimentar-estoque");
+      const previa = document.getElementById("previa-movimento-estoque");
+      const form = document.getElementById("form-movimentar-estoque");
+      if (!item) {
+        saldo.textContent = "Peça indisponível.";
+        previa.textContent = "";
+        document.getElementById("btn-salvar-movimento").disabled = true;
+        return;
+      }
+      const quantidade = Number(form.elements.quantidade.value);
+      const tipo = form.elements.tipo.value;
+      const atual = Number(item.quantidade);
+      saldo.textContent = "Saldo atual: " + atual + " unidade(s)";
+      const saldoNovo = atual + (tipo === "SAIDA" ? -quantidade : quantidade);
+      const valido = Number.isInteger(quantidade) && quantidade > 0 &&
+        saldoNovo >= 0 && saldoNovo <= 2147483647;
+      previa.textContent = valido
+        ? `Saldo previsto após movimentação: ${saldoNovo} unidade(s).`
+        : (saldoNovo < 0 ? "Estoque insuficiente para esta saída." : "Informe uma quantidade válida.");
+      previa.classList.toggle("mensagem-erro", !valido);
+      document.getElementById("btn-salvar-movimento").disabled =
+        movimentoEstoqueAtual.salvando || !valido;
+    }
+
+    document.getElementById("tipo-movimento-estoque").addEventListener("change", atualizarPreviaMovimentoEstoque);
+    document.getElementById("qtd-movimento-estoque").addEventListener("input", atualizarPreviaMovimentoEstoque);
+    const dialogMovimentoEstoque = document.getElementById("dialog-movimentar-estoque");
+    dialogMovimentoEstoque.addEventListener("cancel", e => {
+      if (movimentoEstoqueAtual?.salvando) e.preventDefault();
+    });
+    dialogMovimentoEstoque.addEventListener("close", () => {
+      if (!dialogMovimentoEstoque.open) movimentoEstoqueAtual = null;
+    });
+
+    document.getElementById("form-movimentar-estoque").addEventListener("submit", async e => {
+      e.preventDefault();
+      const atual = movimentoEstoqueAtual;
+      if (!atual || atual.salvando || atual.sessao !== getToken()) return;
+      const dados = Object.fromEntries(new FormData(e.target));
+      dados.quantidade = Number(dados.quantidade);
+      dados.motivo = dados.motivo.trim();
+      if (!["ENTRADA","SAIDA"].includes(dados.tipo) || !Number.isInteger(dados.quantidade) ||
+          dados.quantidade <= 0 || !dados.motivo) return alert("Informe o tipo, a quantidade e um motivo válido.");
+      atual.salvando = true;
+      document.getElementById("btn-salvar-movimento").disabled = true;
+      document.getElementById("btn-fechar-movimento").disabled = true;
+      try {
+        await api("/estoque/" + atual.id + "/movimentacoes", {
+          method:"POST", body:JSON.stringify(dados)
+        });
+        if (movimentoEstoqueAtual !== atual || atual.sessao !== getToken()) return;
+        atual.salvando = false;
+        movimentoEstoqueAtual = null;
+        dialogMovimentoEstoque.close();
         e.target.reset();
         await carregarTudo();
       } catch (err) {
-        alert(err.message);
+        if (movimentoEstoqueAtual === atual && atual.sessao === getToken()) {
+          alert(err instanceof TypeError
+            ? "Falha de conexão. Consulte o histórico antes de repetir a movimentação."
+            : err.message);
+          await carregarTudo(true);
+        }
+      } finally {
+        if (movimentoEstoqueAtual === atual) {
+          atual.salvando = false;
+          document.getElementById("btn-fechar-movimento").disabled = false;
+          atualizarPreviaMovimentoEstoque();
+        }
       }
     });
+
+    const ORIGENS_ESTOQUE = {
+      SALDO_INICIAL:"Saldo inicial",
+      SALDO_MIGRACAO:"Saldo de migração",
+      ENTRADA_MANUAL:"Entrada manual",
+      SAIDA_MANUAL:"Saída manual",
+      BAIXA_OS:"Baixa de OS",
+      DEVOLUCAO_OS:"Devolução de OS",
+      AJUSTE_SEM_ORIGEM:"Ajuste sem origem"
+    };
+
+    function rotuloDataEstoque(valor) {
+      const data = new Date(valor);
+      return valor && !Number.isNaN(data.getTime()) ? data.toLocaleString("pt-BR") : "—";
+    }
+
+    async function abrirHistoricoEstoque(id) {
+      const item = buscarPecaEstoque(id);
+      const sessao = getToken();
+      if (!sessao || !item) return alert("Peça não encontrada.");
+      historicoEstoqueAtual = { id:item.id, sessao, item, cursor:null, carregado:false, carregando:false, movimentos:[] };
+      document.getElementById("nome-historico-estoque").textContent = `#${item.id} · ${item.nome}`;
+      const dialog = document.getElementById("dialog-historico-estoque");
+      if (!dialog.open) dialog.showModal();
+      await carregarPaginaHistoricoEstoque();
+    }
+
+    function renderizarHistoricoEstoque() {
+      const estado = historicoEstoqueAtual;
+      if (!estado) return;
+      const item = estado.item;
+      document.getElementById("info-historico-estoque").innerHTML = `
+        <div class="grid-2 details-fields">
+          ${campoDetalhe("Saldo na consulta", item.quantidade + " unidade(s)")}
+          ${campoDetalhe("Código", item.codigo)}
+        </div>`;
+      document.getElementById("lista-historico-estoque").innerHTML = estado.movimentos.map(m => {
+        const variacao = Number(m.variacao);
+        const responsavel = m.usuario_nome || (m.usuario_id ? "#" + m.usuario_id : "—");
+        return `<tr>
+          <td class="num">${escapeHTML(rotuloDataEstoque(m.criado_em))}</td>
+          <td>${escapeHTML(Object.hasOwn(ORIGENS_ESTOQUE,m.origem) ? ORIGENS_ESTOQUE[m.origem] : m.origem)}</td>
+          <td class="num ${variacao > 0 ? "mov-positivo" : "mov-negativo"}">${variacao > 0 ? "+" : ""}${escapeHTML(variacao)}</td>
+          <td class="num">${escapeHTML(m.saldo_anterior)}</td>
+          <td class="num">${escapeHTML(m.saldo_posterior)}</td>
+          <td>${escapeHTML(responsavel)}</td>
+          <td>${escapeHTML(m.motivo || "—")}${m.os_id != null ? `<br><small class="cell-id">OS #${escapeHTML(m.os_id)}</small>` : ""}</td>
+        </tr>`;
+      }).join("") || `<tr><td colspan="7" class="empty">${estado.carregando ? "Carregando..." : estado.carregado ? "Nenhuma movimentação registrada." : "Histórico indisponível."}</td></tr>`;
+      const status = document.getElementById("status-historico-estoque");
+      status.textContent = estado.erro || (estado.carregando
+        ? "Carregando movimentações..."
+        : `${estado.movimentos.length} movimentação(ões) exibida(s)`);
+      status.classList.toggle("mensagem-erro", Boolean(estado.erro));
+      const botao = document.getElementById("btn-mais-historico");
+      botao.classList.toggle("hidden", !estado.erro && estado.cursor == null);
+      botao.disabled = estado.carregando;
+      botao.textContent = estado.erro ? "Tentar novamente" : "Carregar mais";
+    }
+
+    async function carregarPaginaHistoricoEstoque() {
+      const estado = historicoEstoqueAtual;
+      if (!estado || estado.carregando || estado.sessao !== getToken() ||
+          (estado.carregado && estado.cursor == null)) return;
+      estado.carregando = true;
+      estado.erro = null;
+      renderizarHistoricoEstoque();
+      try {
+        const dados = await api("/estoque/" + estado.id + "/movimentacoes" +
+          (estado.cursor == null ? "" : "?antes_de=" + encodeURIComponent(estado.cursor)));
+        if (historicoEstoqueAtual !== estado || estado.sessao !== getToken() ||
+            !document.getElementById("dialog-historico-estoque").open) return;
+        if (!dados.item || !Array.isArray(dados.movimentacoes)) throw new Error("Histórico inválido.");
+        estado.item = dados.item;
+        const existentes = new Set(estado.movimentos.map(m => String(m.id)));
+        estado.movimentos.push(...dados.movimentacoes.filter(m => !existentes.has(String(m.id))));
+        estado.cursor = dados.proximo_cursor ?? null;
+        estado.carregado = true;
+      } catch (err) {
+        if (historicoEstoqueAtual === estado && estado.sessao === getToken()) {
+          estado.erro = err.message;
+        }
+      } finally {
+        if (historicoEstoqueAtual === estado && estado.sessao === getToken()) {
+          estado.carregando = false;
+          renderizarHistoricoEstoque();
+        }
+      }
+    }
+
+    document.getElementById("dialog-historico-estoque").addEventListener("close", () => {
+      if (!document.getElementById("dialog-historico-estoque").open) {
+        historicoEstoqueAtual = null;
+        document.getElementById("lista-historico-estoque").replaceChildren();
+        document.getElementById("info-historico-estoque").replaceChildren();
+      }
+    });
+
+    function limparEstadoEstoque() {
+      salvandoEstoque = null;
+      exclusoesEstoque.clear();
+      cancelarEdicaoEstoque(true);
+      document.getElementById("btn-estoque-salvar").disabled = false;
+      document.getElementById("card-form-estoque").open = false;
+      movimentoEstoqueAtual = null;
+      historicoEstoqueAtual = null;
+      if (dialogMovimentoEstoque.open) dialogMovimentoEstoque.close();
+      const dialog = document.getElementById("dialog-historico-estoque");
+      if (dialog.open) dialog.close();
+      document.getElementById("form-movimentar-estoque").reset();
+      document.getElementById("btn-fechar-movimento").disabled = false;
+      document.getElementById("btn-salvar-movimento").disabled = false;
+      for (const id of ["lista-historico-estoque","info-historico-estoque","nome-historico-estoque",
+        "status-historico-estoque","nome-movimentar-estoque","saldo-movimentar-estoque","previa-movimento-estoque"]) {
+        document.getElementById(id).replaceChildren();
+      }
+    }
 
     document.getElementById("form-os").addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -1726,6 +2124,19 @@ async function excluirCliente(id) {
       }
     }
 
+    function renderizarMetricasEstoque() {
+      const itens = dadosPainel.estoque;
+      const quantidade = itens.reduce((soma, i) => soma + Number(i.quantidade), 0);
+      const custo = itens.reduce((soma, i) => soma + Number(i.quantidade) * Number(i.preco_custo ?? 0), 0);
+      const venda = itens.reduce((soma, i) => soma + Number(i.quantidade) * Number(i.preco_venda), 0);
+      document.getElementById("estoque-metric-produtos").textContent = itens.length.toLocaleString("pt-BR");
+      document.getElementById("estoque-metric-unidades").textContent = quantidade.toLocaleString("pt-BR");
+      document.getElementById("estoque-metric-alertas").textContent =
+        itens.filter(i => i.alerta_baixo).length + " peça(s) com estoque baixo";
+      document.getElementById("estoque-metric-custo").textContent = formataMoeda(custo);
+      document.getElementById("estoque-metric-venda").textContent = formataMoeda(venda);
+    }
+
     function filtrarEstoque() {
       const busca = normalizar(document.getElementById("busca-estoque").value);
       const baixo = document.getElementById("chk-estoque-baixo").checked;
@@ -1733,11 +2144,21 @@ async function excluirCliente(id) {
       document.getElementById("total-estoque").textContent = `${itens.length} peça(s) na lista`;
       atualizarHTML("lista-estoque", itens.map(i => `
         <tr>
-          <td class="cell-id">#${escapeHTML(i.id)}</td><td class="cell-main">${escapeHTML(i.nome)}</td><td class="num">${formataMoeda(i.preco_venda)}</td>
-          <td class="num">${escapeHTML(i.quantidade)}</td><td class="num">${escapeHTML(i.estoque_minimo)}</td>
-          <td><span class="badge ${i.alerta_baixo ? "stock-alert" : "stock-ok"}">${i.alerta_baixo ? "Estoque baixo" : "OK"}</span></td>
+          <td class="cell-id">#${escapeHTML(i.id)}</td>
+          <td class="cell-main">${escapeHTML(i.nome)}${i.codigo ? `<br><small>${escapeHTML(i.codigo)}</small>` : ""}</td>
+          <td class="num">${formataMoeda(i.preco_custo ?? 0)}</td>
+          <td class="num">${formataMoeda(i.preco_venda)}</td>
+          <td class="num">${escapeHTML(i.quantidade)}</td>
+          <td class="num">${escapeHTML(i.estoque_minimo)}</td>
+          <td><span class="badge ${i.alerta_baixo ? "stock-alert" : "stock-ok"}">${Number(i.quantidade) === 0 ? "Sem estoque" : i.alerta_baixo ? "Estoque baixo" : "OK"}</span></td>
+          <td><div class="acoes-os">
+            <button type="button" class="btn-secondary" onclick="editarPecaEstoque(${Number(i.id)})">Editar</button>
+            <button type="button" onclick="abrirMovimentacaoEstoque(${Number(i.id)})">Movimentar</button>
+            <button type="button" class="btn-secondary" onclick="abrirHistoricoEstoque(${Number(i.id)})">Histórico</button>
+            <button type="button" class="btn-excluir" onclick="excluirPecaEstoque(${Number(i.id)})">Excluir</button>
+          </div></td>
         </tr>
-      `).join("") || '<tr><td colspan="6" class="empty">Nenhuma peça encontrada.</td></tr>');
+      `).join("") || '<tr><td colspan="8" class="empty">Nenhuma peça encontrada.</td></tr>');
     }
 
     function renderizarPainel(novasAprovacoes = new Set()) {
@@ -1746,7 +2167,11 @@ async function excluirCliente(id) {
       filtrarOrdens(novasAprovacoes);
       filtrarClientes();
       filtrarEquipamentos();
+      renderizarMetricasEstoque();
       filtrarEstoque();
+      atualizarSaldoEdicaoEstoque();
+      atualizarPreviaMovimentoEstoque();
+      // Histórico é carregado sob demanda; não interfere no polling das ordens.
     }
 
     function atualizarClientesSelect(id, clientes, textoInicial = null) {

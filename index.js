@@ -750,65 +750,153 @@ app.delete("/equipamentos/:id", autenticar, async (req, res) => {
   }
 });
 
-app.post("/estoque", autenticar, async (req, res) => {
-  const {
-    nome,
-    codigo,
-    preco_custo,
-    preco_venda,
-    quantidade,
-    estoque_minimo
-  } = req.body;
+function numeroEstoque(valor) {
+  if (
+    !["number", "string"].includes(typeof valor) ||
+    String(valor).trim() === ""
+  ) return NaN;
 
-  if (typeof nome !== "string" || !nome.trim()) {
-    return res.status(400).json({
-      erro: "Nome do produto é obrigatório."
-    });
-  }
+  return Number(valor);
+}
 
-  const custo = Number(preco_custo ?? 0);
-  const venda = Number(preco_venda);
-  const saldo = Number(quantidade ?? 0);
-  const minimo = Number(estoque_minimo ?? 1);
+function validarDadosEstoque(body, cadastro = false) {
+  const dados = body || {};
+  const { nome, codigo } = dados;
 
   if (
-    preco_venda === undefined ||
-    preco_venda === null ||
-    preco_venda === "" ||
-    !Number.isFinite(custo) ||
-    !Number.isFinite(venda) ||
-    custo < 0 ||
-    venda < 0 ||
-    !Number.isInteger(saldo) ||
-    !Number.isInteger(minimo) ||
-    saldo < 0 ||
-    minimo < 0
+    typeof nome !== "string" ||
+    !nome.trim() ||
+    nome.trim().length > 150
   ) {
-    return res.status(400).json({
-      erro: "Preços e quantidades inválidos."
-    });
+    return { erro: "Informe um nome válido para a peça." };
   }
 
-  const result = await db.run(
-    `INSERT INTO estoque
-     (empresa_id, nome, codigo, preco_custo,
-      preco_venda, quantidade, estoque_minimo)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    [
-      req.usuario.empresa_id,
-      nome.trim(),
-      codigo || null,
-      custo,
-      venda,
-      saldo,
-      minimo
-    ]
-  );
+  if (
+    codigo != null &&
+    (typeof codigo !== "string" || codigo.length > 100)
+  ) {
+    return { erro: "Código inválido." };
+  }
 
-  res.status(201).json({
-    id: result.lastID,
-    mensagem: "Item adicionado ao estoque."
-  });
+  const custo = numeroEstoque(dados.preco_custo ?? 0);
+  const venda = numeroEstoque(dados.preco_venda);
+  const minimo = numeroEstoque(dados.estoque_minimo ?? 1);
+  const saldo = numeroEstoque(dados.quantidade ?? 0);
+
+  if (
+    !Number.isFinite(custo) || custo < 0 ||
+    !Number.isFinite(venda) || venda < 0 ||
+    !Number.isInteger(minimo) || minimo < 0 ||
+    minimo > 2147483647
+  ) {
+    return { erro: "Preços ou estoque mínimo inválidos." };
+  }
+
+  if (
+    cadastro &&
+    (!Number.isInteger(saldo) || saldo < 0 || saldo > 2147483647)
+  ) {
+    return { erro: "Quantidade inválida." };
+  }
+
+  if (!cadastro && Object.hasOwn(dados, "quantidade")) {
+    return { erro: "Altere o saldo pela movimentação de estoque." };
+  }
+
+  return {
+    nome: nome.trim(),
+    codigo: codigo?.trim() || null,
+    custo,
+    venda,
+    minimo,
+    saldo
+  };
+}
+
+app.post("/estoque", autenticar, async (req, res) => {
+  const dados = validarDadosEstoque(req.body, true);
+
+  if (dados.erro) {
+    return res.status(400).json({ erro: dados.erro });
+  }
+
+  try {
+    const result = await db.transacao(async tx => {
+      await configurarMovimentoEstoque(tx, "SALDO_INICIAL", {
+        usuarioId: req.usuario.id,
+        motivo: "Cadastro da peça"
+      });
+
+      return tx.run(
+        `INSERT INTO estoque
+         (empresa_id, nome, codigo, preco_custo,
+          preco_venda, quantidade, estoque_minimo)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [
+          req.usuario.empresa_id,
+          dados.nome,
+          dados.codigo,
+          dados.custo,
+          dados.venda,
+          dados.saldo,
+          dados.minimo
+        ]
+      );
+    });
+
+    res.status(201).json({
+      id: result.lastID,
+      mensagem: "Item adicionado ao estoque."
+    });
+
+  } catch (erro) {
+    console.error("Erro no cadastro de estoque:", erro.code);
+    res.status(500).json({ erro: "Não foi possível cadastrar a peça." });
+  }
+});
+
+app.put("/estoque/:id", autenticar, async (req, res) => {
+  const id = Number(req.params.id);
+  const dados = validarDadosEstoque(req.body);
+
+  if (!Number.isInteger(id) || id <= 0 || id > 2147483647) {
+    return res.status(400).json({ erro: "ID inválido." });
+  }
+
+  if (dados.erro) {
+    return res.status(400).json({ erro: dados.erro });
+  }
+
+  try {
+    const result = await db.run(
+      `UPDATE estoque
+       SET nome = ?,
+           codigo = ?,
+           preco_custo = ?,
+           preco_venda = ?,
+           estoque_minimo = ?
+       WHERE id = ? AND empresa_id = ?`,
+      [
+        dados.nome,
+        dados.codigo,
+        dados.custo,
+        dados.venda,
+        dados.minimo,
+        id,
+        req.usuario.empresa_id
+      ]
+    );
+
+    if (result.changes !== 1) {
+      return res.status(404).json({ erro: "Peça não encontrada." });
+    }
+
+    res.json({ mensagem: "Peça atualizada com sucesso." });
+
+  } catch (erro) {
+    console.error("Erro na edição de estoque:", erro.code);
+    res.status(500).json({ erro: "Não foi possível atualizar a peça." });
+  }
 });
 
 app.get("/estoque", autenticar, async (req, res) => {
@@ -825,6 +913,199 @@ app.get("/estoque", autenticar, async (req, res) => {
   res.json(comAlerta);
 });
 
+
+
+function idEstoqueValido(id) {
+  return Number.isInteger(id) && id > 0 && id <= 2147483647;
+}
+
+function erroEstoque(status, mensagem) {
+  const erro = new Error(mensagem);
+  erro.status = status;
+  throw erro;
+}
+
+function responderErroEstoque(res, erro) {
+  if ([400, 404, 409].includes(erro.status)) {
+    return res.status(erro.status).json({ erro: erro.message });
+  }
+
+  console.error("Erro no estoque:", erro.code);
+  res.status(500).json({ erro: "Não foi possível concluir a operação." });
+}
+
+app.post("/estoque/:id/movimentacoes", autenticar, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const empresaId = req.usuario.empresa_id;
+    const { tipo, motivo } = req.body || {};
+    const quantidade = numeroEstoque(req.body?.quantidade);
+
+    if (
+      !idEstoqueValido(id) ||
+      !["ENTRADA", "SAIDA"].includes(tipo) ||
+      !Number.isInteger(quantidade) ||
+      quantidade <= 0 ||
+      quantidade > 2147483647
+    ) {
+      erroEstoque(400, "Movimentação inválida.");
+    }
+
+    if (
+      typeof motivo !== "string" ||
+      !motivo.trim() ||
+      motivo.trim().length > 300
+    ) {
+      erroEstoque(400, "Informe o motivo da movimentação.");
+    }
+
+    const resultado = await db.transacao(async tx => {
+      const item = await tx.get(
+        `SELECT id, quantidade FROM estoque
+         WHERE id = ? AND empresa_id = ?
+         FOR UPDATE`,
+        [id, empresaId]
+      );
+
+      if (!item) erroEstoque(404, "Peça não encontrada.");
+
+      const variacao = tipo === "ENTRADA" ? quantidade : -quantidade;
+      const saldo = item.quantidade + variacao;
+
+      if (saldo < 0) {
+        erroEstoque(409, "Estoque insuficiente.");
+      }
+
+      if (saldo > 2147483647) {
+        erroEstoque(400, "Quantidade acima do limite permitido.");
+      }
+
+      await configurarMovimentoEstoque(
+        tx,
+        tipo === "ENTRADA" ? "ENTRADA_MANUAL" : "SAIDA_MANUAL",
+        {
+          usuarioId: req.usuario.id,
+          motivo: motivo.trim()
+        }
+      );
+
+      await tx.run(
+        `UPDATE estoque SET quantidade = ?
+         WHERE id = ? AND empresa_id = ?`,
+        [saldo, id, empresaId]
+      );
+
+      return {
+        mensagem: "Movimentação registrada.",
+        saldo_anterior: item.quantidade,
+        saldo_posterior: saldo
+      };
+    });
+
+    res.status(201).json(resultado);
+
+  } catch (erro) {
+    responderErroEstoque(res, erro);
+  }
+});
+
+app.get("/estoque/:id/movimentacoes", autenticar, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const empresaId = req.usuario.empresa_id;
+    const cursor = req.query.antes_de == null
+      ? null
+      : Number(req.query.antes_de);
+
+    if (
+      !idEstoqueValido(id) ||
+      (cursor !== null && !idEstoqueValido(cursor))
+    ) {
+      erroEstoque(400, "ID inválido.");
+    }
+
+    const item = await db.get(
+      "SELECT * FROM estoque WHERE id = ? AND empresa_id = ?",
+      [id, empresaId]
+    );
+
+    if (!item) erroEstoque(404, "Peça não encontrada.");
+
+    const parametros = [empresaId, id];
+    const filtro = cursor === null ? "" : "AND m.id < ?";
+
+    if (cursor !== null) parametros.push(cursor);
+
+    const movimentos = await db.all(
+      `SELECT m.*, u.nome AS usuario_nome
+       FROM movimentacoes_estoque m
+       LEFT JOIN usuarios u
+         ON u.id = m.usuario_id
+         AND u.empresa_id = m.empresa_id
+       WHERE m.empresa_id = ?
+         AND m.estoque_id = ?
+         ${filtro}
+       ORDER BY m.id DESC
+       LIMIT 101`,
+      parametros
+    );
+
+    const pagina = movimentos.slice(0, 100);
+
+    res.json({
+      item,
+      movimentacoes: pagina,
+      proximo_cursor: movimentos.length > 100
+        ? pagina[99].id
+        : null
+    });
+
+  } catch (erro) {
+    responderErroEstoque(res, erro);
+  }
+});
+
+app.delete("/estoque/:id", autenticar, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const empresaId = req.usuario.empresa_id;
+
+    if (!idEstoqueValido(id)) {
+      erroEstoque(400, "ID inválido.");
+    }
+
+    await db.transacao(async tx => {
+      const item = await tx.get(
+        `SELECT id, quantidade FROM estoque
+         WHERE id = ? AND empresa_id = ?
+         FOR UPDATE`,
+        [id, empresaId]
+      );
+
+      if (!item) erroEstoque(404, "Peça não encontrada.");
+
+      if (item.quantidade !== 0) {
+        erroEstoque(409, "A peça ainda possui saldo em estoque.");
+      }
+
+      await tx.run(
+        "DELETE FROM estoque WHERE id = ? AND empresa_id = ?",
+        [id, empresaId]
+      );
+    });
+
+    res.json({ mensagem: "Peça excluída com sucesso." });
+
+  } catch (erro) {
+    if (erro.code === "23503") {
+      return res.status(409).json({
+        erro: "A peça possui histórico de movimentações ou ordens de serviço e não pode ser excluída."
+      });
+    }
+
+    responderErroEstoque(res, erro);
+  }
+});
 
 // ==========================================
 // 4. ORÇAMENTOS E ORDENS DE SERVIÇO (OS)
@@ -867,7 +1148,39 @@ function responderErroOS(res, erro) {
   });
 }
 
-async function ajustarEstoqueOS(tx, empresaId, pecas, baixar) {
+async function configurarMovimentoEstoque(
+  tx, origem, { osId = null, usuarioId = null, motivo = null } = {}
+) {
+  await tx.get(
+    `SELECT
+       set_config('workflow.mov_origem', ?, true) AS origem,
+       set_config('workflow.mov_os_id', ?, true) AS os_id,
+       set_config('workflow.mov_usuario_id', ?, true) AS usuario_id,
+       set_config('workflow.mov_motivo', ?, true) AS motivo`,
+    [
+      origem,
+      String(osId ?? ""),
+      String(usuarioId ?? ""),
+      String(motivo ?? "")
+    ]
+  );
+}
+
+async function ajustarEstoqueOS(
+  tx, empresaId, pecas, baixar, osId, usuarioId = null
+) {
+  await configurarMovimentoEstoque(
+    tx,
+    baixar ? "BAIXA_OS" : "DEVOLUCAO_OS",
+    {
+      osId,
+      usuarioId,
+      motivo: baixar
+        ? "Baixa automática de peças da OS"
+        : "Devolução automática de peças da OS"
+    }
+  );
+
   const lista = [...pecas].sort(
     (a, b) => a.estoque_id - b.estoque_id
   );
@@ -1086,7 +1399,9 @@ app.post("/os", autenticar, async (req, res) => {
           tx,
           empresaId,
           pecasValidadas,
-          true
+          true,
+          osId,
+          req.usuario.id
         );
 
         await tx.run(
@@ -1424,12 +1739,12 @@ app.patch("/os/:id/status", autenticar, async (req, res) => {
       let estoqueBaixado = os.estoque_baixado;
 
       if (deveBaixar && estoqueBaixado === 0) {
-        await ajustarEstoqueOS(tx, empresaId, pecas, true);
+        await ajustarEstoqueOS(tx, empresaId, pecas, true, osId, req.usuario.id);
         estoqueBaixado = 1;
       }
 
       if (!deveBaixar && estoqueBaixado === 1) {
-        await ajustarEstoqueOS(tx, empresaId, pecas, false);
+        await ajustarEstoqueOS(tx, empresaId, pecas, false, osId, req.usuario.id);
         estoqueBaixado = 0;
       }
 
@@ -1515,7 +1830,7 @@ app.delete("/os/:id", autenticar, async (req, res) => {
           [osId]
         );
 
-        await ajustarEstoqueOS(tx, empresaId, pecas, false);
+        await ajustarEstoqueOS(tx, empresaId, pecas, false, osId, req.usuario.id);
       }
 
       await tx.run(
@@ -1596,12 +1911,12 @@ async function responderOrcamentoPublico(token, status) {
     let estoqueBaixado = os.estoque_baixado;
 
     if (status === "APROVADO" && estoqueBaixado === 0) {
-      await ajustarEstoqueOS(tx, os.empresa_id, pecas, true);
+      await ajustarEstoqueOS(tx, os.empresa_id, pecas, true, os.id);
       estoqueBaixado = 1;
     }
 
     if (status === "NAO_APROVADO" && estoqueBaixado === 1) {
-      await ajustarEstoqueOS(tx, os.empresa_id, pecas, false);
+      await ajustarEstoqueOS(tx, os.empresa_id, pecas, false, os.id);
       estoqueBaixado = 0;
     }
 

@@ -222,6 +222,130 @@ await client.query(`
   $$;
 `);
 
+
+    await client.query(`
+      CREATE UNIQUE INDEX IF NOT EXISTS wf_estoque_empresa_id_uidx
+      ON workflow.estoque (empresa_id, id);
+
+      CREATE TABLE IF NOT EXISTS workflow.movimentacoes_estoque (
+        id SERIAL PRIMARY KEY,
+        empresa_id INTEGER NOT NULL,
+        estoque_id INTEGER NOT NULL,
+        os_id INTEGER,
+        usuario_id INTEGER,
+        origem TEXT NOT NULL,
+        motivo TEXT,
+        variacao INTEGER NOT NULL CHECK (variacao <> 0),
+        saldo_anterior INTEGER NOT NULL CHECK (saldo_anterior >= 0),
+        saldo_posterior INTEGER NOT NULL CHECK (saldo_posterior >= 0),
+        criado_em TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+        CONSTRAINT wf_mov_estoque_empresa_fk
+          FOREIGN KEY (empresa_id, estoque_id)
+          REFERENCES workflow.estoque (empresa_id, id),
+
+        CONSTRAINT wf_mov_estoque_saldo_check
+          CHECK (
+            saldo_posterior - saldo_anterior = variacao
+          )
+      );
+
+      CREATE INDEX IF NOT EXISTS wf_mov_estoque_historico_idx
+      ON workflow.movimentacoes_estoque
+        (empresa_id, estoque_id, id DESC);
+
+      CREATE OR REPLACE FUNCTION workflow.registrar_movimentacao_estoque()
+      RETURNS TRIGGER
+      LANGUAGE plpgsql
+      SET search_path TO workflow, pg_catalog
+      AS $mov$
+      DECLARE
+        saldo_ant INTEGER;
+        tipo_origem TEXT;
+      BEGIN
+        IF TG_OP = 'INSERT' THEN
+          saldo_ant := 0;
+          tipo_origem := 'SALDO_INICIAL';
+        ELSE
+          saldo_ant := OLD.quantidade;
+          tipo_origem := COALESCE(
+            NULLIF(current_setting('workflow.mov_origem', true), ''),
+            'AJUSTE_SEM_ORIGEM'
+          );
+        END IF;
+
+        IF NEW.quantidade <> saldo_ant THEN
+          INSERT INTO workflow.movimentacoes_estoque (
+            empresa_id,
+            estoque_id,
+            os_id,
+            usuario_id,
+            origem,
+            motivo,
+            variacao,
+            saldo_anterior,
+            saldo_posterior
+          )
+          VALUES (
+            NEW.empresa_id,
+            NEW.id,
+            NULLIF(current_setting('workflow.mov_os_id', true), '')::INTEGER,
+            NULLIF(current_setting('workflow.mov_usuario_id', true), '')::INTEGER,
+            tipo_origem,
+            NULLIF(current_setting('workflow.mov_motivo', true), ''),
+            NEW.quantidade - saldo_ant,
+            saldo_ant,
+            NEW.quantidade
+          );
+        END IF;
+
+        RETURN NEW;
+      END;
+      $mov$;
+
+      DO $trg$
+      BEGIN
+        IF NOT EXISTS (
+          SELECT 1 FROM pg_trigger
+          WHERE tgname = 'wf_registrar_movimentacao_estoque'
+          AND tgrelid = 'workflow.estoque'::regclass
+        ) THEN
+          CREATE TRIGGER wf_registrar_movimentacao_estoque
+          AFTER INSERT OR UPDATE OF quantidade
+          ON workflow.estoque
+          FOR EACH ROW
+          EXECUTE FUNCTION workflow.registrar_movimentacao_estoque();
+        END IF;
+      END;
+      $trg$;
+
+      INSERT INTO workflow.movimentacoes_estoque (
+        empresa_id,
+        estoque_id,
+        origem,
+        motivo,
+        variacao,
+        saldo_anterior,
+        saldo_posterior
+      )
+      SELECT
+        e.empresa_id,
+        e.id,
+        'SALDO_MIGRACAO',
+        'Saldo existente no início do controle de movimentações',
+        e.quantidade,
+        0,
+        e.quantidade
+      FROM workflow.estoque e
+      WHERE e.quantidade > 0
+      AND NOT EXISTS (
+        SELECT 1
+        FROM workflow.movimentacoes_estoque m
+        WHERE m.empresa_id = e.empresa_id
+        AND m.estoque_id = e.id
+      );
+    `);
+
     await client.query("COMMIT");
   } catch (err) {
     await client.query("ROLLBACK");
