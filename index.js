@@ -168,30 +168,266 @@ app.post("/auth/login", loginLimiter, async (req, res) => {
 // ==========================================
 // 2. CLIENTES
 // ==========================================
+function validarDadosCliente(body) {
+  const { nome, telefone, documento } = body || {};
+
+  if (
+    typeof nome !== "string" ||
+    !nome.trim() ||
+    nome.trim().length > 150
+  ) {
+    return { erro: "Informe um nome de cliente válido." };
+  }
+
+  if (
+    telefone != null &&
+    (typeof telefone !== "string" || telefone.length > 40)
+  ) {
+    return { erro: "Telefone inválido." };
+  }
+
+  if (
+    documento != null &&
+    (typeof documento !== "string" || documento.length > 40)
+  ) {
+    return { erro: "Documento inválido." };
+  }
+
+  return {
+    dados: {
+      nome: nome.trim(),
+      telefone: telefone?.trim() || null,
+      documento: documento?.trim() || null
+    }
+  };
+}
+
+function responderErroCliente(res, erro) {
+  console.error("Erro na operação de cliente:", erro.code || erro.name);
+
+  return res.status(500).json({
+    erro: "Não foi possível concluir a operação."
+  });
+}
 
 app.post("/clientes", autenticar, async (req, res) => {
-  const { nome, telefone, documento } = req.body;
-  if (!nome) return res.status(400).json({ erro: "Nome do cliente é obrigatório." });
+  try {
+    const { dados, erro } = validarDadosCliente(req.body);
 
-  const result = await db.run(
-    "INSERT INTO clientes (empresa_id, nome, telefone, documento) VALUES (?, ?, ?, ?)",
-    [req.usuario.empresa_id, nome, telefone || null, documento || null]
-  );
+    if (erro) {
+      return res.status(400).json({ erro });
+    }
 
-  res.status(201).json({ id: result.lastID, nome, telefone, documento });
+    const result = await db.run(
+      `INSERT INTO clientes
+       (empresa_id, nome, telefone, documento)
+       VALUES (?, ?, ?, ?)`,
+      [
+        req.usuario.empresa_id,
+        dados.nome,
+        dados.telefone,
+        dados.documento
+      ]
+    );
+
+    res.status(201).json({
+      id: result.lastID,
+      ...dados
+    });
+
+  } catch (erro) {
+    responderErroCliente(res, erro);
+  }
 });
 
 app.get("/clientes", autenticar, async (req, res) => {
-  const lista = await db.all(
-    "SELECT * FROM clientes WHERE empresa_id = ? ORDER BY id DESC",
-    [req.usuario.empresa_id]
-  );
-  res.json(lista);
+  try {
+    const lista = await db.all(
+      "SELECT * FROM clientes WHERE empresa_id = ? ORDER BY id DESC",
+      [req.usuario.empresa_id]
+    );
+
+    res.json(lista);
+
+  } catch (erro) {
+    responderErroCliente(res, erro);
+  }
+});
+
+app.put("/clientes/:id", autenticar, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+
+    if (
+      !Number.isInteger(id) ||
+      id <= 0 ||
+      id > 2147483647
+    ) {
+      return res.status(400).json({
+        erro: "ID inválido."
+      });
+    }
+
+    const { dados, erro } = validarDadosCliente(req.body);
+
+    if (erro) {
+      return res.status(400).json({ erro });
+    }
+
+    const cliente = await db.get(
+      `UPDATE clientes
+       SET nome = ?,
+           telefone = ?,
+           documento = ?
+       WHERE id = ? AND empresa_id = ?
+       RETURNING id, nome, telefone, documento`,
+      [
+        dados.nome,
+        dados.telefone,
+        dados.documento,
+        id,
+        req.usuario.empresa_id
+      ]
+    );
+
+    if (!cliente) {
+      return res.status(404).json({
+        erro: "Cliente não encontrado."
+      });
+    }
+
+    res.json({
+      mensagem: "Cliente atualizado com sucesso.",
+      cliente
+    });
+
+  } catch (erro) {
+    responderErroCliente(res, erro);
+  }
 });
 
 // ==========================================
 // 3. CONTROLE DE ESTOQUE
-// ==========================================
+// ===============================
+app.get("/clientes/:id", autenticar, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const empresaId = req.usuario.empresa_id;
+
+    if (
+      !Number.isInteger(id) ||
+      id <= 0 ||
+      id > 2147483647
+    ) {
+      return res.status(400).json({ erro: "ID inválido." });
+    }
+
+    const resultado = await db.transacao(async tx => {
+      const cliente = await tx.get(
+        `SELECT id, nome, telefone, documento
+         FROM clientes
+         WHERE id = ? AND empresa_id = ?
+         FOR SHARE`,
+        [id, empresaId]
+      );
+
+      if (!cliente) return null;
+
+      const ordens = await tx.all(
+        `SELECT id, item_descricao, identificador,
+                status, valor_total, criado_em, arquivada
+         FROM ordens_servico
+         WHERE cliente_id = ? AND empresa_id = ?
+         ORDER BY id DESC`,
+        [id, empresaId]
+      );
+
+      return { cliente, ordens };
+    });
+
+    if (!resultado) {
+      return res.status(404).json({
+        erro: "Cliente não encontrado."
+      });
+    }
+
+    res.json(resultado);
+
+  } catch (erro) {
+    responderErroCliente(res, erro);
+  }
+});
+
+app.delete("/clientes/:id", autenticar, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const empresaId = req.usuario.empresa_id;
+
+    if (
+      !Number.isInteger(id) ||
+      id <= 0 ||
+      id > 2147483647
+    ) {
+      return res.status(400).json({ erro: "ID inválido." });
+    }
+
+    const resultado = await db.transacao(async tx => {
+      const cliente = await tx.get(
+        `SELECT id FROM clientes
+         WHERE id = ? AND empresa_id = ?
+         FOR UPDATE`,
+        [id, empresaId]
+      );
+
+      if (!cliente) {
+        return {
+          status: 404,
+          erro: "Cliente não encontrado."
+        };
+      }
+
+      const vinculo = await tx.get(
+        `SELECT id FROM ordens_servico
+         WHERE cliente_id = ?
+         LIMIT 1`,
+        [id]
+      );
+
+      if (vinculo) {
+        return {
+          status: 409,
+          erro: "Este cliente possui ordens de serviço vinculadas e não pode ser excluído."
+        };
+      }
+
+      await tx.run(
+        "DELETE FROM clientes WHERE id = ? AND empresa_id = ?",
+        [id, empresaId]
+      );
+
+      return { status: 200 };
+    });
+
+    if (resultado.erro) {
+      return res.status(resultado.status).json({
+        erro: resultado.erro
+      });
+    }
+
+    res.json({
+      mensagem: "Cliente excluído com sucesso."
+    });
+
+  } catch (erro) {
+    if (erro.code === "23503") {
+      return res.status(409).json({
+        erro: "Este cliente possui registros vinculados."
+      });
+    }
+
+    responderErroCliente(res, erro);
+  }
+});
 
 app.post("/estoque", autenticar, async (req, res) => {
   const {

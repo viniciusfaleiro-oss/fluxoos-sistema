@@ -373,18 +373,47 @@
         <section class="page hidden" data-page="clientes">
           <div class="workspace-grid">
             <div class="card">
-              <div class="card-header"><h2>Novo cliente</h2></div>
+              <div class="card-header"><h2 id="titulo-form-cliente">Novo cliente</h2></div>
               <form id="form-cliente">
-                <label>Nome <input type="text" name="nome" required></label>
-                <label>Telefone <input type="text" name="telefone"></label>
-                <button type="submit">Salvar cliente</button>
-              </form>
+  <label>
+    Nome
+    <input type="text" name="nome" maxlength="150" required>
+  </label>
+
+  <label>
+    Telefone
+    <input type="text" name="telefone" maxlength="40">
+  </label>
+
+  <label>
+    CPF / CNPJ (opcional)
+    <input type="text" name="documento" maxlength="40">
+  </label>
+
+  <div class="acoes-os">
+    <button type="submit" id="btn-cliente-salvar">
+      Salvar cliente
+    </button>
+
+    <button type="button" id="btn-cliente-cancelar"
+      class="btn-arquivar hidden"
+      onclick="cancelarEdicaoCliente()">
+      Cancelar edição
+    </button>
+  </div>
+</form>
             </div>
             <div class="card">
               <div class="card-header"><div><h2>Clientes cadastrados</h2><p id="total-clientes">Carregando...</p></div></div>
               <div class="toolbar"><input class="search" id="busca-clientes" type="search" placeholder="Buscar cliente" aria-label="Buscar cliente" oninput="filtrarClientes()"></div>
               <div class="table-wrap">
-                <table><thead><tr><th>Nome</th><th>Telefone</th></tr></thead><tbody id="lista-clientes"><tr><td colspan="2" class="empty">Carregando...</td></tr></tbody></table>
+                <table><thead>
+  <tr>
+    <th>Nome</th>
+    <th>Telefone</th>
+    <th>Ações</th>
+  </tr>
+</thead><tbody id="lista-clientes"><tr><td colspan="2" class="empty">Carregando...</td></tr></tbody></table>
               </div>
             </div>
           </div>
@@ -414,6 +443,18 @@
           </div>
         </section>
       </div>
+      <dialog id="dialog-detalhes-cliente">
+  <div class="header-os">
+    <h2>Detalhes do cliente</h2>
+
+    <button type="button" class="btn-arquivar"
+      onclick="document.getElementById('dialog-detalhes-cliente').close()">
+      Fechar
+    </button>
+  </div>
+
+  <div id="conteudo-detalhes-cliente"></div>
+</dialog>
       <dialog id="dialog-detalhes-os" aria-labelledby="titulo-detalhes-os">
         <div class="header-os"><h2 id="titulo-detalhes-os">Detalhes da OS</h2><button type="button" class="btn-arquivar" onclick="document.getElementById('dialog-detalhes-os').close()">Fechar</button></div>
         <div id="conteudo-detalhes-os"></div>
@@ -452,12 +493,18 @@ function escapeHTML(valor) {
     }
 
     function sair() {
+
       cancelarEdicaoOS(true);
       localStorage.removeItem(TOKEN_KEY);
       ultimoStatusPorId = {};
       pararSincronizacao();
       limparDadosPainel();
       atualizarAuth();
+      cancelarEdicaoCliente(true);
+      const dialogCliente = document.getElementById("dialog-detalhes-cliente");
+if (dialogCliente.open) dialogCliente.close();
+
+document.getElementById("conteudo-detalhes-cliente").replaceChildren();
     }
 
     function conectarStream() {
@@ -562,20 +609,103 @@ function escapeHTML(valor) {
       }
     });
 
-    document.getElementById("form-cliente").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      try {
-        await api("/clientes", {
-          method: "POST",
-          body: JSON.stringify(Object.fromEntries(new FormData(e.target))),
-        });
-        e.target.reset();
-        await carregarTudo();
-      } catch (err) {
-        alert(err.message);
-      }
-    });
+    let clienteEmEdicao = null;
+let salvandoCliente = false;
 
+function editarCliente(id) {
+  if (salvandoCliente) return;
+
+  const cliente = dadosPainel.clientes.find(
+    c => Number(c.id) === Number(id)
+  );
+
+  if (!cliente) {
+    return alert("Cliente não encontrado.");
+  }
+
+  const form = document.getElementById("form-cliente");
+
+  clienteEmEdicao = {
+    id: cliente.id,
+    sessao: getToken()
+  };
+
+  form.elements.nome.value = cliente.nome;
+  form.elements.telefone.value = cliente.telefone || "";
+  form.elements.documento.value = cliente.documento || "";
+
+  document.getElementById("titulo-form-cliente").textContent =
+    "Editar cliente";
+
+  document.getElementById("btn-cliente-salvar").textContent =
+    "Salvar alterações";
+
+  document.getElementById("btn-cliente-cancelar")
+    .classList.remove("hidden");
+
+  form.scrollIntoView({ behavior: "smooth" });
+  form.elements.nome.focus();
+}
+
+function cancelarEdicaoCliente(forcar = false) {
+  if (salvandoCliente && !forcar) return;
+
+  clienteEmEdicao = null;
+
+  document.getElementById("form-cliente").reset();
+
+  document.getElementById("titulo-form-cliente").textContent =
+    "Novo cliente";
+
+  document.getElementById("btn-cliente-salvar").textContent =
+    "Salvar cliente";
+
+  document.getElementById("btn-cliente-cancelar")
+    .classList.add("hidden");
+}
+
+document.getElementById("form-cliente")
+  .addEventListener("submit", async e => {
+    e.preventDefault();
+
+    if (salvandoCliente) return;
+
+    const sessao = getToken();
+    const edicao = clienteEmEdicao;
+
+    if (edicao && edicao.sessao !== sessao) {
+      cancelarEdicaoCliente(true);
+      return;
+    }
+
+    const botao = document.getElementById("btn-cliente-salvar");
+
+    salvandoCliente = true;
+    botao.disabled = true;
+
+    try {
+      const dados = Object.fromEntries(new FormData(e.target));
+
+      await api(
+        edicao ? "/clientes/" + edicao.id : "/clientes",
+        {
+          method: edicao ? "PUT" : "POST",
+          body: JSON.stringify(dados)
+        }
+      );
+
+      if (sessao !== getToken()) return;
+
+      cancelarEdicaoCliente(true);
+      await carregarTudo();
+
+    } catch (err) {
+      if (sessao === getToken()) alert(err.message);
+    } finally {
+      salvandoCliente = false;
+      botao.disabled = false;
+    }
+  });
     document.getElementById("form-estoque").addEventListener("submit", async (e) => {
       e.preventDefault();
       try {
@@ -1174,14 +1304,156 @@ document.getElementById("form-editar-os")
       }, 1800));
     }
 
-    function filtrarClientes() {
-      const busca = normalizar(document.getElementById("busca-clientes").value);
-      const clientes = dadosPainel.clientes.filter(c => contem(busca, c.nome, c.telefone));
-      document.getElementById("total-clientes").textContent = `${clientes.length} cliente(s) na lista`;
-      atualizarHTML("lista-clientes", clientes.map(c => `
-        <tr><td class="cell-main">${escapeHTML(c.nome)}</td><td>${escapeHTML(c.telefone || "—")}</td></tr>
-      `).join("") || '<tr><td colspan="2" class="empty">Nenhum cliente encontrado.</td></tr>');
+    async function verDetalhesCliente(id) {
+  const sessao = getToken();
+
+  try {
+    const { cliente, ordens } = await api("/clientes/" + id);
+
+    if (sessao !== getToken()) return;
+
+    const linhas = ordens.map(os => `
+      <tr>
+        <td>#${Number(os.id)}</td>
+        <td>${escapeHTML(os.item_descricao)}</td>
+        <td>
+          <span class="badge st-${statusSeguro(os.status)}">
+            ${escapeHTML(rotuloStatus(os.status))}
+          </span>
+          ${os.arquivada ? '<span class="badge st-ARQUIVADA">Arquivada</span>' : ""}
+        </td>
+        <td>${formataMoeda(os.valor_total)}</td>
+        <td>
+          <button type="button" class="btn-secondary"
+            onclick="abrirOsDoCliente(${Number(os.id)})">
+            Detalhes
+          </button>
+        </td>
+      </tr>
+    `).join("");
+
+    document.getElementById("conteudo-detalhes-cliente").innerHTML = `
+      <div class="grid-2" style="margin-bottom:20px;">
+        <div>
+          <strong>Nome</strong>
+          <p>${escapeHTML(cliente.nome)}</p>
+        </div>
+
+        <div>
+          <strong>Telefone</strong>
+          <p>${escapeHTML(cliente.telefone || "Não informado")}</p>
+        </div>
+
+        <div>
+          <strong>CPF / CNPJ</strong>
+          <p>${escapeHTML(cliente.documento || "Não informado")}</p>
+        </div>
+
+        <div>
+          <strong>Ordens de serviço</strong>
+          <p>${ordens.length}</p>
+        </div>
+      </div>
+
+      <h3>Histórico de atendimentos</h3>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>OS</th>
+              <th>Serviço</th>
+              <th>Status</th>
+              <th>Valor</th>
+              <th>Ação</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${linhas || '<tr><td colspan="5" class="empty">Nenhum atendimento registrado.</td></tr>'}
+          </tbody>
+        </table>
+      </div>
+    `;
+
+    const dialog = document.getElementById("dialog-detalhes-cliente");
+    if (!dialog.open) dialog.showModal();
+
+  } catch (err) {
+    if (sessao === getToken()) alert(err.message);
+  }
+}
+
+function abrirOsDoCliente(id) {
+  document.getElementById("dialog-detalhes-cliente").close();
+  verDetalhesOS(id);
+}
+
+async function excluirCliente(id) {
+  if (salvandoCliente) return;
+
+  if (!confirm("Excluir este cliente permanentemente?")) return;
+
+  const sessao = getToken();
+
+  try {
+    await api("/clientes/" + id, {
+      method: "DELETE"
+    });
+
+    if (sessao !== getToken()) return;
+
+    if (Number(clienteEmEdicao?.id) === Number(id)) {
+      cancelarEdicaoCliente(true);
     }
+
+    await carregarTudo();
+
+  } catch (err) {
+    if (sessao === getToken()) alert(err.message);
+  }
+}
+
+    function filtrarClientes() {
+  const busca = normalizar(
+    document.getElementById("busca-clientes").value
+  );
+
+  const clientes = dadosPainel.clientes.filter(c =>
+    contem(busca, c.nome, c.telefone, c.documento)
+  );
+
+  document.getElementById("total-clientes").textContent =
+    `${clientes.length} cliente(s) na lista`;
+
+  atualizarHTML(
+    "lista-clientes",
+    clientes.map(c => `
+      <tr>
+        <td class="cell-main">${escapeHTML(c.nome)}</td>
+        <td>${escapeHTML(c.telefone || "—")}</td>
+        <td>
+  <div class="acoes-os">
+    <button type="button" class="btn-secondary"
+      onclick="verDetalhesCliente(${Number(c.id)})">
+      Detalhes
+    </button>
+
+    <button type="button"
+      onclick="editarCliente(${Number(c.id)})">
+      Editar
+    </button>
+
+    <button type="button" class="btn-excluir"
+      onclick="excluirCliente(${Number(c.id)})">
+      Excluir
+    </button>
+  </div>
+</td>
+      </tr>
+    `).join("") ||
+      '<tr><td colspan="3" class="empty">Nenhum cliente encontrado.</td></tr>'
+  );
+}
 
     function filtrarEstoque() {
       const busca = normalizar(document.getElementById("busca-estoque").value);
