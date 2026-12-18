@@ -179,6 +179,49 @@ async function conectarBanco() {
   $$;
 `);
 
+await client.query(`
+  CREATE UNIQUE INDEX IF NOT EXISTS wf_clientes_empresa_id_uidx
+  ON workflow.clientes (empresa_id, id);
+
+  CREATE TABLE IF NOT EXISTS workflow.equipamentos (
+    id SERIAL PRIMARY KEY,
+    empresa_id INTEGER NOT NULL REFERENCES workflow.empresas(id),
+    cliente_id INTEGER NOT NULL,
+    tipo TEXT NOT NULL CHECK (length(trim(tipo)) BETWEEN 1 AND 100),
+    marca TEXT,
+    modelo TEXT,
+    identificador TEXT,
+    observacoes TEXT,
+    criado_em TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+    atualizado_em TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT wf_equipamento_cliente_fk
+    FOREIGN KEY (empresa_id, cliente_id)
+    REFERENCES workflow.clientes (empresa_id, id),
+
+    CONSTRAINT wf_equipamento_empresa_cliente_id_unique
+    UNIQUE (empresa_id, cliente_id, id)
+  );
+
+  ALTER TABLE workflow.ordens_servico
+  ADD COLUMN IF NOT EXISTS equipamento_id INTEGER;
+
+  DO $$
+  BEGIN
+    IF NOT EXISTS (
+      SELECT 1 FROM pg_constraint
+      WHERE conname = 'wf_os_equipamento_fk'
+      AND conrelid = 'workflow.ordens_servico'::regclass
+    ) THEN
+      ALTER TABLE workflow.ordens_servico
+      ADD CONSTRAINT wf_os_equipamento_fk
+      FOREIGN KEY (empresa_id, cliente_id, equipamento_id)
+      REFERENCES workflow.equipamentos (empresa_id, cliente_id, id);
+    END IF;
+  END
+  $$;
+`);
+
     await client.query("COMMIT");
   } catch (err) {
     await client.query("ROLLBACK");

@@ -43,7 +43,7 @@
     .auth-tabs button.active { background: #fff; color: var(--ink); box-shadow: var(--shadow); }
     .auth-card form .btn-primary { width: 100%; margin-top: 5px; }
     #box-painel { min-height: 100vh; display: grid; grid-template-columns: 246px minmax(0,1fr); }
-    .sidebar { background: var(--nav); color: #fff; display: flex; flex-direction: column; gap: 34px; position: sticky; top: 0; height: 100vh; padding: 29px 18px 20px; }
+    .sidebar { background: var(--nav); color: #fff; display: flex; flex-direction: column; gap: 34px; position: sticky; top: 0; height: 100vh; overflow-y: auto; padding: 29px 18px 20px; }
     .sidebar .brand { padding: 0 10px; }
     .nav-caption { padding: 0 11px; color: #93a4be; font-size: 11px; font-weight: 650; text-transform: uppercase; letter-spacing: .09em; margin-bottom: 9px; }
     .nav { display: flex; flex-direction: column; gap: 5px; }
@@ -52,6 +52,38 @@
     .nav button.active { background: #2f4165; color: white; font-weight: 700; }
     .nav-icon { height: 18px; width: 20px; flex: 0 0 20px; display: grid; place-items: center; font-size: 17px; line-height: 1; opacity: .9; }
     .sidebar-bottom { margin-top: auto; border-top: 1px solid #33435a; padding-top: 17px; }
+    .empresa-conectada {
+      padding: 0 10px 12px;
+      overflow-wrap: anywhere;
+    }
+
+    .empresa-conectada small {
+      display: block;
+      color: #a4b2c8;
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: .07em;
+      margin-bottom: 5px;
+    }
+
+    .empresa-conectada strong {
+      display: block;
+      font-size: 14px;
+      color: #fff;
+      line-height: 1.4;
+    }
+
+    @media (max-width: 780px) {
+      .sidebar-bottom {
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .empresa-conectada {
+        flex: 0 0 100%;
+        padding: 3px 0 5px;
+      }
+    }
+
     .session { display: flex; align-items: center; gap: 8px; color: #c4cfdf; font-size: 12px; padding: 3px 10px 12px; }
     .dot { width: 8px; height: 8px; background: #42cf96; border-radius: 50%; flex: 0 0 8px; }
     #btn-sair { width: 100%; background: transparent; color: #c5cfde; border: 1px solid #3b4b61; justify-content: center; }
@@ -100,8 +132,15 @@
     label { display:flex; flex-direction:column; gap:6px; font-size: 12px; font-weight: 650; color: #526177; margin-bottom: 13px; min-width: 0; }
     .grid-2 label { margin-bottom: 0; }
     label.inline { flex-direction:row; gap:8px; align-items:center; margin:0; font-weight:500; cursor:pointer; white-space:nowrap; }
-    input, select { width: 100%; min-width: 0; border: 1px solid #d8e0e9; border-radius: 8px; font: inherit; font-weight: 500; color: var(--ink); padding: 10px 11px; background: #fff; outline: none; line-height: 1.3; }
-    input:focus,select:focus { border-color: #6f8bf2; box-shadow: 0 0 0 3px #e8edff; }
+    input, select, textarea { width: 100%; min-width: 0; border: 1px solid #d8e0e9; border-radius: 8px; font: inherit; font-weight: 500; color: var(--ink); padding: 10px 11px; background: #fff; outline: none; line-height: 1.3; }
+    input:focus,select:focus,textarea:focus { border-color: #6f8bf2; box-shadow: 0 0 0 3px #e8edff; }
+    textarea { resize: vertical; min-height: 85px; }
+    .table-equipamentos { min-width: 650px; }
+    .details-fields { padding: 16px; background: #f7f9fc; border-radius: 9px; margin-bottom: 18px; }
+    .details-fields div { overflow-wrap: anywhere; }
+    .details-fields strong { color: var(--muted); font-size: 12px; }
+    .details-section { margin: 18px 0; }
+    .details-section h3 { margin-bottom: 10px; }
     input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--primary); }
     button { display:inline-flex; align-items:center; justify-content:center; gap:7px; border: 1px solid transparent; padding: 9px 13px; border-radius: 8px; background: var(--primary); color: white; font: inherit; line-height: 1.25; font-weight: 650; font-size: 13px; cursor:pointer; white-space:nowrap; transition: background .12s, border-color .12s; }
     button:hover { background: var(--primary-hover); }
@@ -200,6 +239,8 @@
       .topbar-actions .btn-primary { font-size:12px;padding:9px 11px; }
       .status-chart-row { grid-template-columns: 106px 1fr 26px; }
     }
+    @media (min-width: 481px) and (max-width: 780px) { .nav { grid-template-columns: repeat(5,minmax(0,1fr)); } }
+    @media (max-width: 480px) { .nav { grid-template-columns: repeat(3,minmax(0,1fr)); } }
     @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior:auto!important; transition:none!important; } }
   </style>
 </head>
@@ -248,10 +289,16 @@
           <button class="active" type="button" data-nav="dashboard" onclick="mostrarPagina('dashboard')" aria-current="page"><span class="nav-icon" aria-hidden="true">▦</span>Visão geral</button>
           <button type="button" data-nav="ordens" onclick="mostrarPagina('ordens')"><span class="nav-icon" aria-hidden="true">▤</span>Ordens de serviço</button>
           <button type="button" data-nav="clientes" onclick="mostrarPagina('clientes')"><span class="nav-icon" aria-hidden="true">♙</span>Clientes</button>
+          <button type="button" data-nav="equipamentos" onclick="mostrarPagina('equipamentos')"><span class="nav-icon" aria-hidden="true">▣</span>Equipamentos</button>
           <button type="button" data-nav="estoque" onclick="mostrarPagina('estoque')"><span class="nav-icon" aria-hidden="true">▧</span>Estoque</button>
         </div>
       </nav>
       <div class="sidebar-bottom">
+        <div class="empresa-conectada">
+          <small>Empresa conectada</small>
+          <strong id="nome-empresa-conectada"
+            aria-live="polite"></strong>
+        </div>
         <div class="session"><span class="dot"></span><span id="status-sessao">Não autenticado</span></div>
         <button id="btn-sair" class="hidden" type="button" onclick="sair()">Sair da conta</button>
       </div>
@@ -315,6 +362,7 @@
             <summary>Criar orçamento / ordem de serviço</summary>
             <form id="form-os" class="grid-2">
               <label>Cliente <select name="cliente_id" id="select-cliente" required></select></label>
+              <label>Equipamento do cliente (opcional) <select name="equipamento_id" id="select-equipamento"><option value="">Nenhum equipamento vinculado</option></select></label>
               <label>Status inicial
                 <select name="status">
                   <option value="ORCAMENTO">Orçamento</option>
@@ -326,7 +374,7 @@
               <label>Identificador / Número de série <input type="text" name="identificador"></label>
               <label>Defeito relatado <input type="text" name="defeito_relatado"></label>
               <label>Peça do estoque <select name="estoque_id" id="select-estoque"><option value="">Nenhuma</option></select></label>
-              <label>Qtd. da peça <input type="number" name="qtd_peca" min="1" step="1" value="1"></label>
+              <label>Qtd. da peça <input type="number" name="qtd_peca" min="1" step="1" value="1" disabled></label>
               <label>Mão de obra (R$) <input type="number" name="valor_mao_obra" min="0" step="0.01" value="0"></label>
               <div class="form-actions"><button type="submit">Salvar OS</button></div>
             </form>
@@ -335,6 +383,7 @@
             <div class="card-header"><h2 id="titulo-editar-os">Editar orçamento</h2></div>
             <form id="form-editar-os" class="grid-2">
               <label>Cliente <select name="cliente_id" id="editar-select-cliente" required></select></label>
+              <label>Equipamento do cliente (opcional) <select name="equipamento_id" id="editar-select-equipamento"><option value="">Nenhum equipamento vinculado</option></select></label>
               <label>Item / Serviço <input type="text" name="item_descricao" required></label>
               <label>Identificador / Número de série <input type="text" name="identificador"></label>
               <label>Defeito relatado <input type="text" name="defeito_relatado"></label>
@@ -405,15 +454,48 @@
             </div>
             <div class="card">
               <div class="card-header"><div><h2>Clientes cadastrados</h2><p id="total-clientes">Carregando...</p></div></div>
-              <div class="toolbar"><input class="search" id="busca-clientes" type="search" placeholder="Buscar cliente" aria-label="Buscar cliente" oninput="filtrarClientes()"></div>
+              <div class="toolbar"><input class="search" id="busca-clientes" type="search" placeholder="Buscar por ID, nome ou telefone" aria-label="Buscar cliente" oninput="filtrarClientes()"></div>
               <div class="table-wrap">
                 <table><thead>
   <tr>
+    <th>ID</th>
     <th>Nome</th>
     <th>Telefone</th>
     <th>Ações</th>
   </tr>
-</thead><tbody id="lista-clientes"><tr><td colspan="2" class="empty">Carregando...</td></tr></tbody></table>
+</thead><tbody id="lista-clientes"><tr><td colspan="4" class="empty">Carregando...</td></tr></tbody></table>
+              </div>
+            </div>
+          </div>
+        </section>
+        <section class="page hidden" data-page="equipamentos">
+          <div class="workspace-grid">
+            <div class="card">
+              <div class="card-header"><h2 id="titulo-form-equipamento">Novo equipamento</h2></div>
+              <form id="form-equipamento">
+                <label>Cliente responsável <select name="cliente_id" id="equipamento-select-cliente" required></select></label>
+                <label>Tipo de equipamento <input type="text" name="tipo" maxlength="100" placeholder="Ex.: Notebook, celular, máquina" required></label>
+                <label>Marca <input type="text" name="marca" maxlength="100"></label>
+                <label>Modelo <input type="text" name="modelo" maxlength="100"></label>
+                <label>Número de série / identificador <input type="text" name="identificador" maxlength="150"></label>
+                <label>Observações <textarea name="observacoes" maxlength="1000" rows="3"></textarea></label>
+                <div class="acoes-os">
+                  <button type="submit" id="btn-equipamento-salvar">Salvar equipamento</button>
+                  <button type="button" class="btn-arquivar hidden" id="btn-equipamento-cancelar" onclick="cancelarEdicaoEquipamento()">Cancelar edição</button>
+                </div>
+              </form>
+            </div>
+            <div class="card">
+              <div class="card-header"><div><h2>Equipamentos cadastrados</h2><p id="total-equipamentos">Carregando...</p></div></div>
+              <div class="toolbar">
+                <input class="search" id="busca-equipamentos" type="search" placeholder="Buscar por ID, tipo, marca ou série" aria-label="Buscar equipamento" oninput="filtrarEquipamentos()">
+                <select id="filtro-cliente-equipamentos" aria-label="Filtrar por cliente" style="width:min(100%,265px);font-size:12px" onchange="filtrarEquipamentos()"><option value="">Todos os clientes</option></select>
+              </div>
+              <div class="table-wrap">
+                <table class="table-equipamentos">
+                  <thead><tr><th>ID</th><th>Equipamento</th><th>Cliente</th><th>Identificador</th><th>Ações</th></tr></thead>
+                  <tbody id="lista-equipamentos"><tr><td colspan="5" class="empty">Carregando...</td></tr></tbody>
+                </table>
               </div>
             </div>
           </div>
@@ -433,11 +515,11 @@
             <div class="card">
               <div class="card-header"><div><h2>Controle de estoque</h2><p id="total-estoque">Carregando...</p></div></div>
               <div class="toolbar">
-                <input class="search" id="busca-estoque" type="search" placeholder="Buscar peça" aria-label="Buscar peça" oninput="filtrarEstoque()">
+                <input class="search" id="busca-estoque" type="search" placeholder="Buscar por ID, peça ou código" aria-label="Buscar peça" oninput="filtrarEstoque()">
                 <label class="inline"><input type="checkbox" id="chk-estoque-baixo" onchange="filtrarEstoque()">Somente estoque baixo</label>
               </div>
               <div class="table-wrap">
-                <table><thead><tr><th>Peça</th><th>Venda</th><th>Saldo</th><th>Mínimo</th><th>Situação</th></tr></thead><tbody id="lista-estoque"><tr><td colspan="5" class="empty">Carregando...</td></tr></tbody></table>
+                <table><thead><tr><th>ID</th><th>Peça</th><th>Venda</th><th>Saldo</th><th>Mínimo</th><th>Situação</th></tr></thead><tbody id="lista-estoque"><tr><td colspan="6" class="empty">Carregando...</td></tr></tbody></table>
               </div>
             </div>
           </div>
@@ -455,6 +537,10 @@
 
   <div id="conteudo-detalhes-cliente"></div>
 </dialog>
+      <dialog id="dialog-detalhes-equipamento" aria-labelledby="titulo-detalhes-equipamento">
+        <div class="header-os"><h2 id="titulo-detalhes-equipamento">Detalhes do equipamento</h2><button type="button" class="btn-arquivar" onclick="document.getElementById('dialog-detalhes-equipamento').close()">Fechar</button></div>
+        <div id="conteudo-detalhes-equipamento"></div>
+      </dialog>
       <dialog id="dialog-detalhes-os" aria-labelledby="titulo-detalhes-os">
         <div class="header-os"><h2 id="titulo-detalhes-os">Detalhes da OS</h2><button type="button" class="btn-arquivar" onclick="document.getElementById('dialog-detalhes-os').close()">Fechar</button></div>
         <div id="conteudo-detalhes-os"></div>
@@ -501,6 +587,12 @@ function escapeHTML(valor) {
       limparDadosPainel();
       atualizarAuth();
       cancelarEdicaoCliente(true);
+      cancelarEdicaoEquipamento(true);
+      ++versaoDetalhesEquipamento;
+      ++versaoDetalhesCliente;
+      const dialogEquipamento = document.getElementById("dialog-detalhes-equipamento");
+      if (dialogEquipamento.open) dialogEquipamento.close();
+      document.getElementById("conteudo-detalhes-equipamento").replaceChildren();
       const dialogCliente = document.getElementById("dialog-detalhes-cliente");
 if (dialogCliente.open) dialogCliente.close();
 
@@ -564,7 +656,34 @@ document.getElementById("conteudo-detalhes-cliente").replaceChildren();
       return data;
     }
 
+    let versaoEmpresa = 0;
+
+    async function carregarEmpresaConectada() {
+      const sessao = getToken();
+      const pedido = ++versaoEmpresa;
+      const campo = document.getElementById("nome-empresa-conectada");
+
+      campo.textContent = "";
+
+      if (!sessao) return;
+
+      campo.textContent = "Carregando...";
+
+      try {
+        const empresa = await api("/auth/empresa");
+
+        if (sessao !== getToken() || pedido !== versaoEmpresa) return;
+
+        campo.textContent = empresa.nome || "Empresa não identificada";
+      } catch (err) {
+        if (sessao === getToken() && pedido === versaoEmpresa) {
+          campo.textContent = "Empresa não identificada";
+        }
+      }
+    }
+
     function atualizarAuth() {
+      carregarEmpresaConectada();
       const logado = Boolean(getToken());
       document.getElementById("box-auth").classList.toggle("hidden", logado);
       document.getElementById("box-painel").classList.toggle("hidden", !logado);
@@ -722,11 +841,14 @@ document.getElementById("form-cliente")
 
     document.getElementById("form-os").addEventListener("submit", async (e) => {
       e.preventDefault();
+      const sessao = getToken();
+      if (!sessao) return;
       try {
         const fd = new FormData(e.target);
         const estId = fd.get("estoque_id");
         const payload = {
           cliente_id: Number(fd.get("cliente_id")),
+          equipamento_id: fd.get("equipamento_id") ? Number(fd.get("equipamento_id")) : null,
           status: fd.get("status"),
           item_descricao: fd.get("item_descricao"),
           identificador: fd.get("identificador"),
@@ -737,15 +859,17 @@ document.getElementById("form-cliente")
             : [],
         };
         await api("/os", { method: "POST", body: JSON.stringify(payload) });
+        if (sessao !== getToken()) return;
         e.target.reset();
         await carregarTudo();
       } catch (err) {
-        alert(err.message);
+        if (sessao === getToken()) alert(err.message);
       }
     });
 
     let osEmEdicao = null;
 let estoqueParaEdicao = [];
+let equipamentosParaEdicao = [];
 let versaoAberturaEdicao = 0;
 let salvandoEdicao = false;
 
@@ -769,7 +893,7 @@ function adicionarPecaEdicao(peca = {}) {
 
   estoqueParaEdicao.forEach(item => {
     select.add(new Option(
-      `${item.nome} — R$ ${Number(item.preco_venda).toFixed(2)} (Saldo: ${item.quantidade})`,
+      `#${item.id} · ${item.nome} — R$ ${Number(item.preco_venda).toFixed(2)} (Saldo: ${item.quantidade})`,
       String(item.id)
     ));
   });
@@ -808,14 +932,16 @@ async function verDetalhesOS(id) {
   const sessao = getToken();
 
   try {
-    const [os, clientes] = await Promise.all([
+    const [os, clientes, equipamentos] = await Promise.all([
       api("/os/" + id),
-      api("/clientes")
+      api("/clientes"),
+      api("/equipamentos")
     ]);
 
     if (sessao !== getToken()) return;
 
     const cliente = clientes.find(c => Number(c.id) === Number(os.cliente_id));
+    const equipamento = equipamentos.find(e => Number(e.id) === Number(os.equipamento_id));
 
     const moeda = valor => Number(valor).toLocaleString("pt-BR", {
       style: "currency",
@@ -835,7 +961,7 @@ async function verDetalhesOS(id) {
 
     const pecas = os.pecas.map(p => `
       <tr>
-        <td>${escapeHTML(p.nome)}</td>
+        <td>${p.estoque_id != null ? `<span class="cell-id">#${escapeHTML(p.estoque_id)}</span> · ` : ""}${escapeHTML(p.nome)}</td>
         <td>${escapeHTML(p.quantidade)}</td>
         <td>${moeda(p.preco_unitario)}</td>
         <td>${moeda(p.preco_unitario * p.quantidade)}</td>
@@ -847,7 +973,8 @@ async function verDetalhesOS(id) {
 
     document.getElementById("conteudo-detalhes-os").innerHTML = `
       <div class="grid-2">
-        ${campo("Cliente", cliente?.nome)}
+        ${campo("Cliente", cliente ? `#${cliente.id} · ${cliente.nome}` : os.cliente_id)}
+        ${campo("Equipamento", equipamento ? rotuloEquipamento(equipamento) : (os.equipamento_id ? `#${os.equipamento_id}` : "Não vinculado"))}
         ${campo("Telefone", cliente?.telefone)}
         ${campo("Item / Serviço", os.item_descricao)}
         ${campo("Identificador", os.identificador)}
@@ -893,7 +1020,7 @@ async function verDetalhesOS(id) {
     if (!dialog.open) dialog.showModal();
 
   } catch (err) {
-    alert(err.message);
+    if (sessao === getToken()) alert(err.message);
   }
 }
 
@@ -911,10 +1038,11 @@ async function editarOs(id) {
   const pedido = ++versaoAberturaEdicao;
 
   try {
-    const [os, clientes, estoque] = await Promise.all([
+    const [os, clientes, estoque, equipamentos] = await Promise.all([
       api("/os/" + id),
       api("/clientes"),
-      api("/estoque")
+      api("/estoque"),
+      api("/equipamentos")
     ]);
 
     if (
@@ -940,16 +1068,18 @@ async function editarOs(id) {
     const selectCliente = document.getElementById("editar-select-cliente");
 
     selectCliente.replaceChildren(
-      ...clientes.map(c => new Option(c.nome, String(c.id)))
+      ...clientes.map(c => new Option(`#${c.id} · ${c.nome}`, String(c.id)))
     );
 
     form.elements.cliente_id.value = String(os.cliente_id);
+    atualizarEquipamentosOS("editar-select-cliente", "editar-select-equipamento", os.equipamento_id ?? "", equipamentos);
     form.elements.item_descricao.value = os.item_descricao;
     form.elements.identificador.value = os.identificador || "";
     form.elements.defeito_relatado.value = os.defeito_relatado || "";
     form.elements.valor_mao_obra.value = os.valor_mao_obra;
 
     estoqueParaEdicao = estoque;
+    equipamentosParaEdicao = equipamentos;
 
     osEmEdicao = {
       id: os.id,
@@ -985,10 +1115,13 @@ function cancelarEdicaoOS(forcar = false) {
   versaoAberturaEdicao++;
   osEmEdicao = null;
   estoqueParaEdicao = [];
+  equipamentosParaEdicao = [];
 
   document.getElementById("form-editar-os").reset();
   document.getElementById("editar-pecas").replaceChildren();
   document.getElementById("editar-select-cliente").replaceChildren();
+  atualizarHTML("editar-select-equipamento", '<option value="">Nenhum equipamento vinculado</option>');
+  document.getElementById("editar-select-equipamento").value = "";
 
   document.getElementById("card-editar-os")
     .classList.add("hidden");
@@ -1022,6 +1155,7 @@ document.getElementById("form-editar-os")
 
     const payload = {
       cliente_id: Number(fd.get("cliente_id")),
+      equipamento_id: fd.get("equipamento_id") ? Number(fd.get("equipamento_id")) : null,
       item_descricao: fd.get("item_descricao"),
       identificador: fd.get("identificador"),
       defeito_relatado: fd.get("defeito_relatado"),
@@ -1107,7 +1241,7 @@ document.getElementById("form-editar-os")
     }
 
     // Navegação e componentes de apresentação; mantém as APIs do WorkFlow.
-    let dadosPainel = { clientes: [], estoque: [], ordens: [] };
+    let dadosPainel = { clientes: [], estoque: [], ordens: [], equipamentos: [] };
     const htmlRenderizado = new Map();
     let requisicaoPainel = 0;
     let ultimaAplicada = 0;
@@ -1115,6 +1249,7 @@ document.getElementById("form-editar-os")
       dashboard: ["Visão geral", "Acompanhe a operação da sua empresa."],
       ordens: ["Ordens de serviço", "Gerencie orçamentos, serviços e acompanhamento do cliente."],
       clientes: ["Clientes", "Cadastre e consulte seus clientes."],
+      equipamentos: ["Equipamentos", "Cadastre os itens dos clientes e acompanhe seu histórico de serviços."],
       estoque: ["Estoque", "Acompanhe peças disponíveis e níveis de estoque."]
     };
     const formataMoeda = valor => {
@@ -1127,6 +1262,16 @@ document.getElementById("form-editar-os")
     const statusSeguro = status => STATUS_META.some(s => s.key === status) ? status : "CANCELADO";
     const normalizar = valor => String(valor ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
     const contem = (busca, ...campos) => !busca || campos.some(c => normalizar(c).includes(busca));
+
+    // IDs são os mesmos persistidos no PostgreSQL; #id faz busca exata.
+    function buscarCadastro(busca, id, ...campos) {
+      if (/^#\d+$/.test(busca)) return Number(busca.slice(1)) === Number(id);
+      return contem(busca, id, ...campos) || (/^\d+$/.test(busca) && Number(busca) === Number(id));
+    }
+
+    function rotuloEquipamento(e) {
+      return `#${e.id} · ${[e.tipo, e.marca, e.modelo].filter(Boolean).join(" ")}${e.identificador ? " (" + e.identificador + ")" : ""}`;
+    }
 
     function mostrarAcesso(tipo) {
       const login = tipo !== "registro";
@@ -1181,18 +1326,21 @@ document.getElementById("form-editar-os")
     }
 
     function limparDadosPainel() {
-      dadosPainel = { clientes: [], estoque: [], ordens: [] };
+      dadosPainel = { clientes: [], estoque: [], ordens: [], equipamentos: [] };
       htmlRenderizado.clear();
       ultimaAplicada = ++requisicaoPainel;
-      ["busca-os", "busca-clientes", "busca-estoque", "filtro-status"].forEach(id => {
+      ["busca-os", "busca-clientes", "busca-estoque", "filtro-status", "busca-equipamentos", "filtro-cliente-equipamentos"].forEach(id => {
         document.getElementById(id).value = "";
       });
       ["chk-arquivadas", "chk-estoque-baixo"].forEach(id => {
         document.getElementById(id).checked = false;
       });
-      ["form-os", "form-cliente", "form-estoque"].forEach(id => document.getElementById(id).reset());
+      ["form-os", "form-cliente", "form-estoque", "form-equipamento"].forEach(id => document.getElementById(id).reset());
       document.getElementById("card-nova-os").open = false;
       document.getElementById("select-cliente").replaceChildren();
+      document.getElementById("select-equipamento").replaceChildren(new Option("Nenhum equipamento vinculado", ""));
+      document.getElementById("equipamento-select-cliente").replaceChildren(new Option("Selecione o cliente", ""));
+      document.getElementById("filtro-cliente-equipamentos").replaceChildren(new Option("Todos os clientes", ""));
       document.getElementById("select-estoque").replaceChildren(new Option("Nenhuma", ""));
       const dialog = document.getElementById("dialog-detalhes-os");
       if (dialog.open) dialog.close();
@@ -1276,13 +1424,14 @@ document.getElementById("form-editar-os")
       atualizarHTML("lista-os", ordens.map(os => {
         const id = Number(os.id);
         const destaque = novasAprovacoes.has(os.id) ? "aprovado-flash" : "";
+        const equipamento = dadosPainel.equipamentos.find(e => Number(e.id) === Number(os.equipamento_id));
         const textoArquivar = os.arquivada ? "Restaurar" : "Arquivar";
         const proximoArquivar = os.arquivada ? "false" : "true";
         return `
           <tr id="os-row-${id}" class="${destaque}">
             <td class="cell-id">#${id}${os.arquivada ? '<br><span class="badge st-ARQUIVADA">Arquivada</span>' : ''}</td>
             <td>${escapeHTML(os.cliente_nome)}</td>
-            <td class="cell-main">${escapeHTML(os.item_descricao)}</td>
+            <td class="cell-main">${escapeHTML(os.item_descricao)}${os.equipamento_id ? `<br><small>${escapeHTML(equipamento ? rotuloEquipamento(equipamento) : "Equipamento #" + os.equipamento_id)}</small>` : ""}</td>
             <td class="num">${formataMoeda(os.valor_total)}</td>
             <td>
               <select id="status-os-${id}" aria-label="Status da OS ${id}" class="status-select st-${statusSeguro(os.status)}" onchange="alterarStatus(${id}, this.value)">
@@ -1304,89 +1453,54 @@ document.getElementById("form-editar-os")
       }, 1800));
     }
 
+    let versaoDetalhesCliente = 0;
     async function verDetalhesCliente(id) {
-  const sessao = getToken();
+      const sessao = getToken();
+      if (!sessao) return;
+      const pedido = ++versaoDetalhesCliente;
+      try {
+        const [{ cliente, ordens }, equipamentos] = await Promise.all([
+          api("/clientes/" + id),
+          api("/equipamentos?cliente_id=" + Number(id))
+        ]);
+        if (sessao !== getToken() || pedido !== versaoDetalhesCliente) return;
+        document.getElementById("conteudo-detalhes-cliente").innerHTML = `
+          <div class="grid-2 details-fields">
+            ${campoDetalhe("ID", "#" + cliente.id)}
+            ${campoDetalhe("Nome", cliente.nome)}
+            ${campoDetalhe("Telefone", cliente.telefone)}
+            ${campoDetalhe("CPF / CNPJ", cliente.documento)}
+            ${campoDetalhe("Ordens de serviço", ordens.length)}
+            ${campoDetalhe("Equipamentos", equipamentos.length)}
+          </div>
+          <section class="details-section">
+            <div class="card-header"><h3>Equipamentos do cliente</h3>
+              <button class="btn-primary" type="button" onclick="abrirEquipamentosDoCliente(${Number(cliente.id)})">Gerenciar equipamentos</button></div>
+            <div class="table-wrap"><table><thead><tr><th>ID</th><th>Equipamento</th><th>Identificador</th><th>Ação</th></tr></thead>
+              <tbody>${equipamentos.map(e => `
+                <tr><td class="cell-id">#${escapeHTML(e.id)}</td>
+                  <td>${escapeHTML([e.tipo, e.marca, e.modelo].filter(Boolean).join(" "))}</td>
+                  <td>${escapeHTML(e.identificador || "—")}</td>
+                  <td><button type="button" class="btn-secondary" onclick="verDetalhesEquipamento(${Number(e.id)})">Detalhes</button></td></tr>
+                `).join("") || '<tr><td colspan="4" class="empty">Nenhum equipamento cadastrado.</td></tr>'}</tbody>
+            </table></div>
+          </section>
+          <section class="details-section"><h3>Histórico de atendimentos</h3>${tabelaHistorico(ordens)}</section>`;
 
-  try {
-    const { cliente, ordens } = await api("/clientes/" + id);
+        const dialog = document.getElementById("dialog-detalhes-cliente");
+        if (!dialog.open) dialog.showModal();
+      } catch (err) {
+        if (sessao === getToken() && pedido === versaoDetalhesCliente) alert(err.message);
+      }
+    }
 
-    if (sessao !== getToken()) return;
-
-    const linhas = ordens.map(os => `
-      <tr>
-        <td>#${Number(os.id)}</td>
-        <td>${escapeHTML(os.item_descricao)}</td>
-        <td>
-          <span class="badge st-${statusSeguro(os.status)}">
-            ${escapeHTML(rotuloStatus(os.status))}
-          </span>
-          ${os.arquivada ? '<span class="badge st-ARQUIVADA">Arquivada</span>' : ""}
-        </td>
-        <td>${formataMoeda(os.valor_total)}</td>
-        <td>
-          <button type="button" class="btn-secondary"
-            onclick="abrirOsDoCliente(${Number(os.id)})">
-            Detalhes
-          </button>
-        </td>
-      </tr>
-    `).join("");
-
-    document.getElementById("conteudo-detalhes-cliente").innerHTML = `
-      <div class="grid-2" style="margin-bottom:20px;">
-        <div>
-          <strong>Nome</strong>
-          <p>${escapeHTML(cliente.nome)}</p>
-        </div>
-
-        <div>
-          <strong>Telefone</strong>
-          <p>${escapeHTML(cliente.telefone || "Não informado")}</p>
-        </div>
-
-        <div>
-          <strong>CPF / CNPJ</strong>
-          <p>${escapeHTML(cliente.documento || "Não informado")}</p>
-        </div>
-
-        <div>
-          <strong>Ordens de serviço</strong>
-          <p>${ordens.length}</p>
-        </div>
-      </div>
-
-      <h3>Histórico de atendimentos</h3>
-
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>OS</th>
-              <th>Serviço</th>
-              <th>Status</th>
-              <th>Valor</th>
-              <th>Ação</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${linhas || '<tr><td colspan="5" class="empty">Nenhum atendimento registrado.</td></tr>'}
-          </tbody>
-        </table>
-      </div>
-    `;
-
-    const dialog = document.getElementById("dialog-detalhes-cliente");
-    if (!dialog.open) dialog.showModal();
-
-  } catch (err) {
-    if (sessao === getToken()) alert(err.message);
-  }
-}
-
-function abrirOsDoCliente(id) {
-  document.getElementById("dialog-detalhes-cliente").close();
-  verDetalhesOS(id);
-}
+    function abrirOsDoCliente(id) {
+      for (const nome of ["dialog-detalhes-cliente", "dialog-detalhes-equipamento"]) {
+        const dialog = document.getElementById(nome);
+        if (dialog.open) dialog.close();
+      }
+      verDetalhesOS(id);
+    }
 
 async function excluirCliente(id) {
   if (salvandoCliente) return;
@@ -1414,12 +1528,10 @@ async function excluirCliente(id) {
 }
 
     function filtrarClientes() {
-  const busca = normalizar(
-    document.getElementById("busca-clientes").value
-  );
+  const busca = normalizar(document.getElementById("busca-clientes").value);
 
   const clientes = dadosPainel.clientes.filter(c =>
-    contem(busca, c.nome, c.telefone, c.documento)
+    buscarCadastro(busca, c.id, c.nome, c.telefone, c.documento)
   );
 
   document.getElementById("total-clientes").textContent =
@@ -1429,6 +1541,7 @@ async function excluirCliente(id) {
     "lista-clientes",
     clientes.map(c => `
       <tr>
+        <td class="cell-id">#${escapeHTML(c.id)}</td>
         <td class="cell-main">${escapeHTML(c.nome)}</td>
         <td>${escapeHTML(c.telefone || "—")}</td>
         <td>
@@ -1451,22 +1564,180 @@ async function excluirCliente(id) {
 </td>
       </tr>
     `).join("") ||
-      '<tr><td colspan="3" class="empty">Nenhum cliente encontrado.</td></tr>'
+      '<tr><td colspan="4" class="empty">Nenhum cliente encontrado.</td></tr>'
   );
 }
+
+    let equipamentoEmEdicao = null;
+    let salvandoEquipamento = false;
+    let versaoDetalhesEquipamento = 0;
+
+    function filtrarEquipamentos() {
+      const busca = normalizar(document.getElementById("busca-equipamentos").value);
+      const clienteId = document.getElementById("filtro-cliente-equipamentos").value;
+      const lista = dadosPainel.equipamentos.filter(e =>
+        (!clienteId || String(e.cliente_id) === clienteId) &&
+        buscarCadastro(busca, e.id, e.tipo, e.marca, e.modelo, e.identificador, e.cliente_nome)
+      );
+      document.getElementById("total-equipamentos").textContent = `${lista.length} equipamento(s) na lista`;
+      atualizarHTML("lista-equipamentos", lista.map(e => `
+        <tr>
+          <td class="cell-id">#${escapeHTML(e.id)}</td>
+          <td class="cell-main">${escapeHTML(e.tipo)}<br><small>${escapeHTML([e.marca, e.modelo].filter(Boolean).join(" "))}</small></td>
+          <td>${escapeHTML(e.cliente_nome || dadosPainel.clientes.find(c => Number(c.id) === Number(e.cliente_id))?.nome || "—")}</td>
+          <td>${escapeHTML(e.identificador || "—")}</td>
+          <td><div class="acoes-os">
+            <button type="button" class="btn-secondary" onclick="verDetalhesEquipamento(${Number(e.id)})">Detalhes</button>
+            <button type="button" onclick="editarEquipamento(${Number(e.id)})">Editar</button>
+            <button type="button" class="btn-excluir" onclick="excluirEquipamento(${Number(e.id)})">Excluir</button>
+          </div></td>
+        </tr>`).join("") || '<tr><td colspan="5" class="empty">Nenhum equipamento encontrado.</td></tr>');
+    }
+
+    function editarEquipamento(id) {
+      if (salvandoEquipamento) return;
+      if (equipamentoEmEdicao && Number(equipamentoEmEdicao.id) !== Number(id) && !confirm("Descartar a edição atual?")) return;
+      const equipamento = dadosPainel.equipamentos.find(e => Number(e.id) === Number(id));
+      if (!equipamento) return alert("Equipamento não encontrado.");
+      const form = document.getElementById("form-equipamento");
+      equipamentoEmEdicao = { id: equipamento.id, sessao: getToken() };
+      form.elements.cliente_id.value = String(equipamento.cliente_id);
+      for (const campo of ["tipo", "marca", "modelo", "identificador", "observacoes"]) {
+        form.elements[campo].value = equipamento[campo] || "";
+      }
+      document.getElementById("titulo-form-equipamento").textContent = "Editar equipamento #" + equipamento.id;
+      document.getElementById("btn-equipamento-salvar").textContent = "Salvar alterações";
+      document.getElementById("btn-equipamento-cancelar").classList.remove("hidden");
+      mostrarPagina("equipamentos");
+      form.scrollIntoView({ behavior: "smooth", block: "start" });
+      form.elements.tipo.focus();
+    }
+
+    function cancelarEdicaoEquipamento(forcar = false) {
+      if (salvandoEquipamento && !forcar) return;
+      equipamentoEmEdicao = null;
+      document.getElementById("form-equipamento").reset();
+      document.getElementById("titulo-form-equipamento").textContent = "Novo equipamento";
+      document.getElementById("btn-equipamento-salvar").textContent = "Salvar equipamento";
+      document.getElementById("btn-equipamento-cancelar").classList.add("hidden");
+    }
+
+    function abrirEquipamentosDoCliente(id) {
+      if (salvandoEquipamento) return;
+      if (equipamentoEmEdicao && !confirm("Descartar a edição atual do equipamento?")) return;
+      cancelarEdicaoEquipamento();
+      const dialog = document.getElementById("dialog-detalhes-cliente");
+      if (dialog.open) dialog.close();
+      document.getElementById("busca-equipamentos").value = "";
+      document.getElementById("filtro-cliente-equipamentos").value = String(id);
+      document.getElementById("equipamento-select-cliente").value = String(id);
+      mostrarPagina("equipamentos");
+      filtrarEquipamentos();
+    }
+
+    document.getElementById("form-equipamento").addEventListener("submit", async e => {
+      e.preventDefault();
+      if (salvandoEquipamento) return;
+      const sessao = getToken();
+      if (!sessao) return;
+      const edicao = equipamentoEmEdicao;
+      if (edicao && edicao.sessao !== sessao) return cancelarEdicaoEquipamento(true);
+      const dados = Object.fromEntries(new FormData(e.target));
+      dados.cliente_id = Number(dados.cliente_id);
+      dados.tipo = dados.tipo.trim();
+      if (!dados.cliente_id || !dados.tipo) return alert("Selecione um cliente e informe o tipo de equipamento.");
+      const botao = document.getElementById("btn-equipamento-salvar");
+      salvandoEquipamento = true;
+      botao.disabled = true;
+      try {
+        await api(edicao ? "/equipamentos/" + edicao.id : "/equipamentos", {
+          method: edicao ? "PUT" : "POST",
+          body: JSON.stringify(dados)
+        });
+        if (sessao !== getToken()) return;
+        cancelarEdicaoEquipamento(true);
+        document.getElementById("equipamento-select-cliente").value = String(dados.cliente_id);
+        await carregarTudo();
+      } catch (err) {
+        if (sessao === getToken()) alert(err.message);
+      } finally {
+        salvandoEquipamento = false;
+        botao.disabled = false;
+      }
+    });
+
+    async function excluirEquipamento(id) {
+      if (salvandoEquipamento || !confirm("Excluir o equipamento #" + id + " permanentemente?")) return;
+      const sessao = getToken();
+      if (!sessao) return;
+      try {
+        await api("/equipamentos/" + id, { method: "DELETE" });
+        if (sessao !== getToken()) return;
+        if (Number(equipamentoEmEdicao?.id) === Number(id)) cancelarEdicaoEquipamento(true);
+        await carregarTudo();
+      } catch (err) {
+        if (sessao === getToken()) alert(err.message);
+      }
+    }
+
+    function tabelaHistorico(ordens) {
+      return `<div class="table-wrap"><table>
+        <thead><tr><th>OS</th><th>Serviço</th><th>Status</th><th>Valor</th><th>Ação</th></tr></thead>
+        <tbody>${ordens.map(os => `
+          <tr>
+            <td class="cell-id">#${Number(os.id)}</td><td>${escapeHTML(os.item_descricao)}</td>
+            <td><span class="badge st-${statusSeguro(os.status)}">${escapeHTML(rotuloStatus(os.status))}</span>
+              ${os.arquivada ? '<span class="badge st-ARQUIVADA">Arquivada</span>' : ""}</td>
+            <td>${formataMoeda(os.valor_total)}</td>
+            <td><button type="button" class="btn-secondary" onclick="abrirOsDoCliente(${Number(os.id)})">Detalhes</button></td>
+          </tr>`).join("") || '<tr><td colspan="5" class="empty">Nenhum atendimento registrado.</td></tr>'}</tbody>
+      </table></div>`;
+    }
+
+    function campoDetalhe(titulo, valor) {
+      return `<div><strong>${escapeHTML(titulo)}</strong><p>${escapeHTML(valor == null || valor === "" ? "Não informado" : valor)}</p></div>`;
+    }
+
+    async function verDetalhesEquipamento(id) {
+      const sessao = getToken();
+      if (!sessao) return;
+      const pedido = ++versaoDetalhesEquipamento;
+      try {
+        const { equipamento, ordens } = await api("/equipamentos/" + id);
+        if (sessao !== getToken() || pedido !== versaoDetalhesEquipamento) return;
+        document.getElementById("titulo-detalhes-equipamento").textContent = "Equipamento #" + equipamento.id;
+        document.getElementById("conteudo-detalhes-equipamento").innerHTML = `
+          <div class="grid-2 details-fields">
+            ${campoDetalhe("Tipo", equipamento.tipo)}
+            ${campoDetalhe("Cliente", `#${equipamento.cliente_id} · ${equipamento.cliente_nome || dadosPainel.clientes.find(c => Number(c.id) === Number(equipamento.cliente_id))?.nome || "—"}`)}
+            ${campoDetalhe("Marca", equipamento.marca)}
+            ${campoDetalhe("Modelo", equipamento.modelo)}
+            ${campoDetalhe("Identificador", equipamento.identificador)}
+            ${campoDetalhe("Ordens de serviço", ordens.length)}
+            <div style="grid-column:1/-1">${campoDetalhe("Observações", equipamento.observacoes)}</div>
+          </div>
+          <section class="details-section"><h3>Histórico de serviços do equipamento</h3>${tabelaHistorico(ordens)}</section>`;
+        const clienteDialog = document.getElementById("dialog-detalhes-cliente");
+        if (clienteDialog.open) clienteDialog.close();
+        const dialog = document.getElementById("dialog-detalhes-equipamento");
+        if (!dialog.open) dialog.showModal();
+      } catch (err) {
+        if (sessao === getToken() && pedido === versaoDetalhesEquipamento) alert(err.message);
+      }
+    }
 
     function filtrarEstoque() {
       const busca = normalizar(document.getElementById("busca-estoque").value);
       const baixo = document.getElementById("chk-estoque-baixo").checked;
-      const itens = dadosPainel.estoque.filter(i => (!baixo || i.alerta_baixo) && contem(busca, i.nome, i.codigo));
+      const itens = dadosPainel.estoque.filter(i => (!baixo || i.alerta_baixo) && buscarCadastro(busca, i.id, i.nome, i.codigo));
       document.getElementById("total-estoque").textContent = `${itens.length} peça(s) na lista`;
       atualizarHTML("lista-estoque", itens.map(i => `
         <tr>
-          <td class="cell-main">${escapeHTML(i.nome)}</td><td class="num">${formataMoeda(i.preco_venda)}</td>
+          <td class="cell-id">#${escapeHTML(i.id)}</td><td class="cell-main">${escapeHTML(i.nome)}</td><td class="num">${formataMoeda(i.preco_venda)}</td>
           <td class="num">${escapeHTML(i.quantidade)}</td><td class="num">${escapeHTML(i.estoque_minimo)}</td>
           <td><span class="badge ${i.alerta_baixo ? "stock-alert" : "stock-ok"}">${i.alerta_baixo ? "Estoque baixo" : "OK"}</span></td>
         </tr>
-      `).join("") || '<tr><td colspan="5" class="empty">Nenhuma peça encontrada.</td></tr>');
+      `).join("") || '<tr><td colspan="6" class="empty">Nenhuma peça encontrada.</td></tr>');
     }
 
     function renderizarPainel(novasAprovacoes = new Set()) {
@@ -1474,34 +1745,58 @@ async function excluirCliente(id) {
       renderizarResumoStatus(dadosPainel.ordens);
       filtrarOrdens(novasAprovacoes);
       filtrarClientes();
+      filtrarEquipamentos();
       filtrarEstoque();
     }
 
+    function atualizarClientesSelect(id, clientes, textoInicial = null) {
+      const el = document.getElementById(id);
+      const anterior = el.value;
+      atualizarHTML(id, (textoInicial === null ? "" : `<option value="">${textoInicial}</option>`) +
+        clientes.map(c => `<option value="${Number(c.id)}">#${escapeHTML(c.id)} · ${escapeHTML(c.nome)}</option>`).join(""));
+      if (clientes.some(c => String(c.id) === anterior)) el.value = anterior;
+      else if (textoInicial !== null) el.value = "";
+    }
+
+    function atualizarEquipamentosOS(idCliente, idEquipamento, preferido, equipamentos = dadosPainel.equipamentos) {
+      const clienteId = document.getElementById(idCliente).value;
+      const el = document.getElementById(idEquipamento);
+      const anterior = String(preferido ?? el.value);
+      const lista = equipamentos.filter(e => String(e.cliente_id) === clienteId);
+      atualizarHTML(idEquipamento, '<option value="">Nenhum equipamento vinculado</option>' +
+        lista.map(e => `<option value="${Number(e.id)}">${escapeHTML(rotuloEquipamento(e))}</option>`).join(""));
+      el.value = lista.some(e => String(e.id) === anterior) ? anterior : "";
+    }
+
     function atualizarSelects(clientes, estoque) {
-      const selectCliente = document.getElementById("select-cliente");
-      const clienteSelecionado = selectCliente.value;
-      atualizarHTML("select-cliente",
-        clientes.map(c => `<option value="${Number(c.id)}">${escapeHTML(c.nome)}</option>`).join(""));
-      if (clienteSelecionado && clientes.some(c => String(c.id) === clienteSelecionado)) selectCliente.value = clienteSelecionado;
+      atualizarClientesSelect("select-cliente", clientes);
+      atualizarClientesSelect("equipamento-select-cliente", clientes, "Selecione o cliente");
+      atualizarClientesSelect("filtro-cliente-equipamentos", clientes, "Todos os clientes");
+      atualizarEquipamentosOS("select-cliente", "select-equipamento");
+      if (osEmEdicao) {
+        equipamentosParaEdicao = dadosPainel.equipamentos;
+        atualizarEquipamentosOS("editar-select-cliente", "editar-select-equipamento", undefined, equipamentosParaEdicao);
+      }
       const selectEstoque = document.getElementById("select-estoque");
       const estoqueSelecionado = selectEstoque.value;
       atualizarHTML("select-estoque", '<option value="">Nenhuma</option>' +
-        estoque.map(i => `<option value="${Number(i.id)}">${escapeHTML(i.nome)} (Saldo: ${escapeHTML(i.quantidade)})</option>`).join(""));
+        estoque.map(i => `<option value="${Number(i.id)}">#${escapeHTML(i.id)} · ${escapeHTML(i.nome)} (Saldo: ${escapeHTML(i.quantidade)})</option>`).join(""));
       if (estoqueSelecionado && estoque.some(i => String(i.id) === estoqueSelecionado)) selectEstoque.value = estoqueSelecionado;
+      atualizarQuantidadePeca();
     }
 
     async function carregarTudo(silencioso = false) {
       const sessao = getToken();
       if (!sessao) return;
-      const selecaoAtiva = () => document.activeElement?.matches(".status-select, #select-cliente, #select-estoque, #filtro-status");
+      const selecaoAtiva = () => document.activeElement?.matches("select");
       if (silencioso && selecaoAtiva()) return;
       const pedido = ++requisicaoPainel;
       try {
-        const [clientes, estoque, todasOrdens] = await Promise.all([
-          api("/clientes"), api("/estoque"), api("/os?arquivadas=1")
+        const [clientes, estoque, todasOrdens, equipamentos] = await Promise.all([
+          api("/clientes"), api("/estoque"), api("/os?arquivadas=1"), api("/equipamentos")
         ]);
         if (sessao !== getToken() || pedido < ultimaAplicada || (silencioso && selecaoAtiva())) return;
-        if (![clientes, estoque, todasOrdens].every(Array.isArray)) throw new Error("Não foi possível carregar os dados.");
+        if (![clientes, estoque, todasOrdens, equipamentos].every(Array.isArray)) throw new Error("Não foi possível carregar os dados.");
         ultimaAplicada = pedido;
         const novasAprovacoes = new Set();
         todasOrdens.forEach(os => {
@@ -1509,13 +1804,34 @@ async function excluirCliente(id) {
           if (anterior && anterior !== os.status && os.status === "APROVADO") novasAprovacoes.add(os.id);
           ultimoStatusPorId[os.id] = os.status;
         });
-        dadosPainel = { clientes, estoque, ordens: todasOrdens };
+        dadosPainel = { clientes, estoque, ordens: todasOrdens, equipamentos };
         atualizarSelects(clientes, estoque);
         renderizarPainel(novasAprovacoes);
       } catch (err) {
         if (!silencioso && sessao === getToken()) alert(err.message);
       }
     }
+
+    function atualizarQuantidadePeca() {
+      const temPeca = Boolean(document.getElementById("select-estoque").value);
+      const campo = document.getElementById("form-os").elements.qtd_peca;
+
+      campo.disabled = !temPeca;
+      campo.required = temPeca;
+
+      if (!temPeca) campo.value = "1";
+    }
+
+    document.getElementById("select-estoque")
+      .addEventListener("change", atualizarQuantidadePeca);
+
+    document.getElementById("form-os")
+      .addEventListener("reset", () => setTimeout(atualizarQuantidadePeca, 0));
+
+    document.getElementById("select-cliente").addEventListener("change", () =>
+      atualizarEquipamentosOS("select-cliente", "select-equipamento", ""));
+    document.getElementById("editar-select-cliente").addEventListener("change", () =>
+      atualizarEquipamentosOS("editar-select-cliente", "editar-select-equipamento", "", equipamentosParaEdicao));
 
     document.getElementById("filtro-status").append(
       ...STATUS_META.map(s => new Option(s.label, s.key))

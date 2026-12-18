@@ -165,6 +165,30 @@ app.post("/auth/login", loginLimiter, async (req, res) => {
   });
 });
 
+
+app.get("/auth/empresa", autenticar, async (req, res) => {
+  try {
+    const empresa = await db.get(
+      "SELECT id, nome FROM empresas WHERE id = ?",
+      [req.usuario.empresa_id]
+    );
+
+    if (!empresa) {
+      return res.status(404).json({
+        erro: "Empresa não encontrada."
+      });
+    }
+
+    res.set("Cache-Control", "no-store");
+    res.json(empresa);
+
+  } catch (err) {
+    res.status(500).json({
+      erro: "Não foi possível identificar a empresa."
+    });
+  }
+});
+
 // ==========================================
 // 2. CLIENTES
 // ==========================================
@@ -429,6 +453,303 @@ app.delete("/clientes/:id", autenticar, async (req, res) => {
   }
 });
 
+function validarDadosEquipamento(body) {
+  const {
+    cliente_id,
+    tipo,
+    marca,
+    modelo,
+    identificador,
+    observacoes
+  } = body || {};
+
+  const clienteId = Number(cliente_id);
+
+  if (
+    !Number.isInteger(clienteId) ||
+    clienteId <= 0 ||
+    clienteId > 2147483647
+  ) {
+    return { erro: "Selecione um cliente válido." };
+  }
+
+  if (
+    typeof tipo !== "string" ||
+    !tipo.trim() ||
+    tipo.trim().length > 100
+  ) {
+    return { erro: "Informe o tipo do equipamento." };
+  }
+
+  const campos = [
+    [marca, 100],
+    [modelo, 100],
+    [identificador, 150],
+    [observacoes, 1000]
+  ];
+
+  for (const [valor, limite] of campos) {
+    if (
+      valor != null &&
+      (typeof valor !== "string" || valor.length > limite)
+    ) {
+      return { erro: "Informações do equipamento inválidas." };
+    }
+  }
+
+  return {
+    dados: {
+      clienteId,
+      tipo: tipo.trim(),
+      marca: marca?.trim() || null,
+      modelo: modelo?.trim() || null,
+      identificador: identificador?.trim() || null,
+      observacoes: observacoes?.trim() || null
+    }
+  };
+}
+
+function responderErroEquipamento(res, erro) {
+  console.error("Erro no equipamento:", erro.code || erro.name);
+
+  return res.status(500).json({
+    erro: "Não foi possível concluir a operação."
+  });
+}
+
+app.post("/equipamentos", autenticar, async (req, res) => {
+  try {
+    const { dados, erro } = validarDadosEquipamento(req.body);
+
+    if (erro) {
+      return res.status(400).json({ erro });
+    }
+
+    const empresaId = req.usuario.empresa_id;
+
+    const equipamento = await db.get(
+      `INSERT INTO equipamentos
+       (empresa_id, cliente_id, tipo, marca, modelo,
+        identificador, observacoes)
+       SELECT ?, c.id, ?, ?, ?, ?, ?
+       FROM clientes c
+       WHERE c.id = ? AND c.empresa_id = ?
+       RETURNING *`,
+      [
+        empresaId,
+        dados.tipo,
+        dados.marca,
+        dados.modelo,
+        dados.identificador,
+        dados.observacoes,
+        dados.clienteId,
+        empresaId
+      ]
+    );
+
+    if (!equipamento) {
+      return res.status(404).json({
+        erro: "Cliente não encontrado."
+      });
+    }
+
+    res.status(201).json(equipamento);
+
+  } catch (erro) {
+    responderErroEquipamento(res, erro);
+  }
+});
+
+app.get("/equipamentos", autenticar, async (req, res) => {
+  try {
+    const empresaId = req.usuario.empresa_id;
+    const parametros = [empresaId];
+
+    let filtro = "";
+
+    if (req.query.cliente_id) {
+      const clienteId = Number(req.query.cliente_id);
+
+      if (
+        !Number.isInteger(clienteId) ||
+        clienteId <= 0 ||
+        clienteId > 2147483647
+      ) {
+        return res.status(400).json({
+          erro: "Cliente inválido."
+        });
+      }
+
+      filtro = "AND e.cliente_id = ?";
+      parametros.push(clienteId);
+    }
+
+    const equipamentos = await db.all(
+      `SELECT e.*, c.nome AS cliente_nome
+       FROM equipamentos e
+       JOIN clientes c ON c.id = e.cliente_id
+       AND c.empresa_id = e.empresa_id
+       WHERE e.empresa_id = ? ${filtro}
+       ORDER BY e.id DESC`,
+      parametros
+    );
+
+    res.json(equipamentos);
+
+  } catch (erro) {
+    responderErroEquipamento(res, erro);
+  }
+});
+
+app.put("/equipamentos/:id", autenticar, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const empresaId = req.usuario.empresa_id;
+
+    if (!Number.isInteger(id) || id <= 0 || id > 2147483647) {
+      return res.status(400).json({ erro: "ID inválido." });
+    }
+
+    const { dados, erro } = validarDadosEquipamento(req.body);
+
+    if (erro) {
+      return res.status(400).json({ erro });
+    }
+
+    const equipamento = await db.get(
+      `UPDATE equipamentos e
+       SET cliente_id = c.id,
+           tipo = ?,
+           marca = ?,
+           modelo = ?,
+           identificador = ?,
+           observacoes = ?,
+           atualizado_em = CURRENT_TIMESTAMP
+       FROM clientes c
+       WHERE e.id = ?
+         AND e.empresa_id = ?
+         AND c.id = ?
+         AND c.empresa_id = e.empresa_id
+       RETURNING e.*`,
+      [
+        dados.tipo,
+        dados.marca,
+        dados.modelo,
+        dados.identificador,
+        dados.observacoes,
+        id,
+        empresaId,
+        dados.clienteId
+      ]
+    );
+
+    if (!equipamento) {
+      return res.status(404).json({
+        erro: "Equipamento ou cliente não encontrado."
+      });
+    }
+
+    res.json({
+      mensagem: "Equipamento atualizado.",
+      equipamento
+    });
+
+  } catch (erro) {
+    if (erro.code === "23503") {
+      return res.status(409).json({
+        erro: "Não é possível alterar o cliente de um equipamento vinculado a uma OS."
+      });
+    }
+
+    responderErroEquipamento(res, erro);
+  }
+});
+
+app.get("/equipamentos/:id", autenticar, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const empresaId = req.usuario.empresa_id;
+
+    if (!Number.isInteger(id) || id <= 0 || id > 2147483647) {
+      return res.status(400).json({ erro: "ID inválido." });
+    }
+
+    const resultado = await db.transacao(async tx => {
+      const equipamento = await tx.get(
+        `SELECT e.*, c.nome AS cliente_nome
+         FROM equipamentos e
+         JOIN clientes c
+           ON c.id = e.cliente_id
+           AND c.empresa_id = e.empresa_id
+         WHERE e.id = ? AND e.empresa_id = ?
+         FOR SHARE OF e`,
+        [id, empresaId]
+      );
+
+      if (!equipamento) return null;
+
+      const ordens = await tx.all(
+        `SELECT id, item_descricao, status,
+                valor_total, criado_em, arquivada
+         FROM ordens_servico
+         WHERE equipamento_id = ? AND empresa_id = ?
+         ORDER BY id DESC`,
+        [id, empresaId]
+      );
+
+      return { equipamento, ordens };
+    });
+
+    if (!resultado) {
+      return res.status(404).json({
+        erro: "Equipamento não encontrado."
+      });
+    }
+
+    res.json(resultado);
+
+  } catch (erro) {
+    responderErroEquipamento(res, erro);
+  }
+});
+
+app.delete("/equipamentos/:id", autenticar, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const empresaId = req.usuario.empresa_id;
+
+    if (!Number.isInteger(id) || id <= 0 || id > 2147483647) {
+      return res.status(400).json({ erro: "ID inválido." });
+    }
+
+    const equipamento = await db.get(
+      `DELETE FROM equipamentos
+       WHERE id = ? AND empresa_id = ?
+       RETURNING id`,
+      [id, empresaId]
+    );
+
+    if (!equipamento) {
+      return res.status(404).json({
+        erro: "Equipamento não encontrado."
+      });
+    }
+
+    res.json({
+      mensagem: "Equipamento excluído com sucesso."
+    });
+
+  } catch (erro) {
+    if (erro.code === "23503") {
+      return res.status(409).json({
+        erro: "Este equipamento possui ordens de serviço vinculadas e não pode ser excluído."
+      });
+    }
+
+    responderErroEquipamento(res, erro);
+  }
+});
+
 app.post("/estoque", autenticar, async (req, res) => {
   const {
     nome,
@@ -590,10 +911,40 @@ async function ajustarEstoqueOS(tx, empresaId, pecas, baixar) {
   }
 }
 
+
+async function validarVinculoEquipamento(tx, empresaId, clienteId, valor) {
+  if (valor == null || valor === "") return null;
+
+  const id = Number(valor);
+
+  if (
+    !Number.isInteger(id) ||
+    id <= 0 ||
+    id > 2147483647 ||
+    !["number", "string"].includes(typeof valor)
+  ) {
+    erroOS(400, "Equipamento inválido.");
+  }
+
+  const equipamento = await tx.get(
+    `SELECT id FROM equipamentos
+     WHERE id = ? AND empresa_id = ? AND cliente_id = ?
+     FOR KEY SHARE`,
+    [id, empresaId, clienteId]
+  );
+
+  if (!equipamento) {
+    erroOS(404, "Equipamento não encontrado para este cliente.");
+  }
+
+  return equipamento.id;
+}
+
 app.post("/os", autenticar, async (req, res) => {
   try {
     const {
       cliente_id,
+      equipamento_id,
       item_descricao,
       identificador,
       defeito_relatado,
@@ -638,6 +989,10 @@ app.post("/os", autenticar, async (req, res) => {
       if (!cliente) {
         erroOS(404, "Cliente não encontrado.");
       }
+
+      const equipamentoId = await validarVinculoEquipamento(
+        tx, empresaId, clienteId, equipamento_id
+      );
 
       const pecasValidadas = [];
       let totalPecas = 0;
@@ -692,13 +1047,14 @@ app.post("/os", autenticar, async (req, res) => {
 
       const osResult = await tx.run(
         `INSERT INTO ordens_servico
-         (empresa_id, cliente_id, item_descricao,
+         (empresa_id, cliente_id, equipamento_id, item_descricao,
           identificador, defeito_relatado, status,
           valor_mao_obra, valor_total, token_publico)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           empresaId,
           clienteId,
+          equipamentoId,
           item_descricao.trim(),
           identificador || null,
           defeito_relatado || null,
@@ -827,6 +1183,7 @@ app.put("/os/:id", autenticar, async (req, res) => {
 
     const {
       cliente_id,
+      equipamento_id,
       item_descricao,
       identificador,
       defeito_relatado,
@@ -896,6 +1253,15 @@ app.put("/os/:id", autenticar, async (req, res) => {
       if (!cliente) {
         erroOS(404, "Cliente não encontrado.");
       }
+
+      const equipamentoSolicitado =
+        equipamento_id === undefined && clienteId === Number(os.cliente_id)
+          ? os.equipamento_id
+          : equipamento_id;
+
+      const equipamentoId = await validarVinculoEquipamento(
+        tx, empresaId, clienteId, equipamentoSolicitado
+      );
 
       const pecasValidadas = [];
       let totalPecas = 0;
@@ -970,6 +1336,7 @@ app.put("/os/:id", autenticar, async (req, res) => {
       await tx.run(
         `UPDATE ordens_servico
          SET cliente_id = ?,
+             equipamento_id = ?,
              item_descricao = ?,
              identificador = ?,
              defeito_relatado = ?,
@@ -980,6 +1347,7 @@ app.put("/os/:id", autenticar, async (req, res) => {
          WHERE id = ? AND empresa_id = ?`,
         [
           clienteId,
+          equipamentoId,
           item_descricao.trim(),
           identificador || null,
           defeito_relatado || null,
