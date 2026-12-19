@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="light">
   <title>WorkFlow — Painel</title>
+  <link rel="icon" type="image/png" href="/assets/workflow-icon.png">
   <style>
     :root {
       --bg: #f5f7fa;
@@ -30,7 +31,7 @@
     small, .muted { color: var(--muted); font-size: 12px; }
     .hidden, [hidden] { display: none !important; }
     .brand { display: flex; align-items: center; gap: 12px; font-size: 22px; font-weight: 760; letter-spacing: -.85px; line-height: 1; }
-    .brand-mark { display: grid; place-items: center; width: 37px; height: 37px; flex: 0 0 auto; border-radius: 10px; background: var(--primary); color: white; font-weight: 800; font-size: 22px; letter-spacing: -2px; padding-right: 2px; }
+    .brand-mark { display: block; width: 37px; height: 37px; flex: 0 0 auto; border-radius: 10px; object-fit: cover; clip-path: inset(2.5% 2% 5% 2% round 24%); }
     #box-auth { min-height: 100vh; display: grid; grid-template-columns: minmax(260px, 38%) 1fr; }
     .auth-brand { background: var(--nav); color: #fff; padding: 38px 44px; display: flex; flex-direction: column; justify-content: space-between; min-height: 100%; }
     .auth-brand h1 { font-size: clamp(29px, 4vw, 48px); max-width: 390px; letter-spacing: -1.8px; line-height: 1.13; }
@@ -214,6 +215,16 @@
     #conteudo-detalhes-os .grid-2 strong { font-size:11px; color:var(--muted); }
     #conteudo-detalhes-os .grid-2 div { overflow-wrap:anywhere; }
     #conteudo-detalhes-os h3, #conteudo-detalhes-os p { margin:12px 0; }
+    .pecas-nova-os { grid-column: 1/-1; border: 1px solid var(--border); border-radius: 9px; padding: 14px; }
+    .pecas-nova-cabecalho { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; }
+    .linha-peca-nova { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 10px; padding: 12px 0; border-top: 1px solid #edf0f4; }
+    .linha-peca-nova label { margin-bottom: 0; }
+    .linha-peca-nova .peca-nova-produto { flex: 2 1 240px; }
+    .linha-peca-nova .peca-nova-quantidade { flex: 1 1 85px; }
+    .linha-peca-nova .peca-nova-subtotal { flex: 1 1 100px; min-width: 0; }
+    .peca-nova-subtotal strong { display: block; margin-top: 5px; overflow-wrap: anywhere; }
+    .total-nova-os { grid-column: 1/-1; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 13px 15px; background: #f7f9fc; border: 1px solid var(--border); border-radius: 9px; }
+    .total-nova-os strong { font-size: 19px; overflow-wrap: anywhere; }
     .linha-peca-edicao { padding: 10px 0; border-bottom: 1px solid #edf0f4; }
     .linha-peca-edicao label { margin-bottom:10px; }
     #editar-pecas { margin-bottom:10px; }
@@ -270,7 +281,7 @@
 <body>
   <div id="box-auth">
     <aside class="auth-brand">
-      <div class="brand"><span class="brand-mark" aria-hidden="true">W</span>WorkFlow</div>
+      <div class="brand"><img class="brand-mark" src="/assets/workflow-icon.png" alt="" width="37" height="37">WorkFlow</div>
       <div><h1>Gerencie seus serviços com clareza.</h1><p>Ordens de serviço, clientes e estoque em um único painel.</p></div>
     </aside>
     <main class="auth-content">
@@ -305,7 +316,7 @@
   </div>
   <div id="box-painel" class="hidden">
     <aside class="sidebar">
-      <div class="brand"><span class="brand-mark" aria-hidden="true">W</span>WorkFlow</div>
+      <div class="brand"><img class="brand-mark" src="/assets/workflow-icon.png" alt="" width="37" height="37">WorkFlow</div>
       <nav aria-label="Navegação principal">
         <div class="nav-caption">Gestão</div>
         <div class="nav">
@@ -396,10 +407,20 @@
               <label>Item / Serviço <input type="text" name="item_descricao" required></label>
               <label>Identificador / Número de série <input type="text" name="identificador"></label>
               <label>Defeito relatado <input type="text" name="defeito_relatado"></label>
-              <label>Peça do estoque <select name="estoque_id" id="select-estoque"><option value="">Nenhuma</option></select></label>
-              <label>Qtd. da peça <input type="number" name="qtd_peca" min="1" step="1" value="1" disabled></label>
               <label>Mão de obra (R$) <input type="number" name="valor_mao_obra" min="0" step="0.01" value="0"></label>
-              <div class="form-actions"><button type="submit">Salvar OS</button></div>
+              <div class="pecas-nova-os">
+                <div class="pecas-nova-cabecalho">
+                  <h3>Peças do orçamento</h3>
+                  <button class="btn-secondary" id="btn-adicionar-peca-nova" type="button">+ Adicionar peça</button>
+                </div>
+                <p class="muted" id="pecas-nova-vazio">Nenhuma peça adicionada. É possível salvar apenas a mão de obra.</p>
+                <div id="criar-pecas"></div>
+              </div>
+              <div class="total-nova-os">
+                <div><h3>Total estimado</h3><small>Peças e mão de obra</small></div>
+                <strong id="total-nova-os" aria-live="polite">R$ 0,00</strong>
+              </div>
+              <div class="form-actions"><button type="submit" id="btn-salvar-nova-os">Salvar OS</button></div>
             </form>
           </details>
           <div class="card hidden" id="card-editar-os">
@@ -1237,13 +1258,129 @@ document.getElementById("form-cliente")
       }
     }
 
+    let criandoOS = null;
+
+    function atualizarOpcoesPecaNova(select, estoque) {
+      const anterior = select.value;
+      const opcoes = estoque.map(item => [
+        String(item.id),
+        `#${item.id} · ${item.nome} — ${formataMoeda(item.preco_venda)} (Saldo: ${item.quantidade})`
+      ]);
+      if (anterior && !opcoes.some(([id]) => id === anterior)) {
+        opcoes.push([anterior, `#${anterior} · Peça indisponível`]);
+      }
+      const assinatura = JSON.stringify(opcoes);
+      if (select.dataset.opcoes !== assinatura) {
+        select.replaceChildren(
+          new Option("Selecione uma peça", ""),
+          ...opcoes.map(([id, rotulo]) => new Option(rotulo, id))
+        );
+        select.dataset.opcoes = assinatura;
+        select.value = anterior;
+      }
+    }
+
+    function adicionarPecaNova() {
+      if (criandoOS) return;
+      const linha = document.createElement("div");
+      linha.className = "linha-peca-nova";
+
+      const campoPeca = document.createElement("label");
+      campoPeca.className = "peca-nova-produto";
+      campoPeca.textContent = "Peça do estoque";
+      const select = document.createElement("select");
+      select.className = "peca-nova-id";
+      select.required = true;
+      atualizarOpcoesPecaNova(select, dadosPainel.estoque);
+      campoPeca.append(select);
+
+      const campoQtd = document.createElement("label");
+      campoQtd.className = "peca-nova-quantidade";
+      campoQtd.textContent = "Quantidade";
+      const qtd = document.createElement("input");
+      qtd.className = "peca-nova-qtd";
+      qtd.type = "number";
+      qtd.min = "1";
+      qtd.max = "2147483647";
+      qtd.step = "1";
+      qtd.required = true;
+      qtd.value = "1";
+      campoQtd.append(qtd);
+
+      const subtotal = document.createElement("div");
+      subtotal.className = "peca-nova-subtotal";
+      const rotulo = document.createElement("small");
+      rotulo.textContent = "Subtotal";
+      const valor = document.createElement("strong");
+      valor.className = "peca-nova-valor";
+      valor.textContent = "—";
+      subtotal.append(rotulo, valor);
+
+      const remover = document.createElement("button");
+      remover.className = "btn-excluir";
+      remover.type = "button";
+      remover.textContent = "Remover";
+      remover.onclick = () => {
+        if (criandoOS) return;
+        linha.remove();
+        atualizarTotalNovaOS();
+      };
+
+      linha.append(campoPeca, campoQtd, subtotal, remover);
+      document.getElementById("criar-pecas").append(linha);
+      atualizarTotalNovaOS();
+      select.focus();
+    }
+
+    function lerPecasNovaOS() {
+      const estoquePorId = new Map(dadosPainel.estoque.map(item => [String(item.id), item]));
+      const agrupadas = new Map();
+      for (const linha of document.querySelectorAll("#criar-pecas .linha-peca-nova")) {
+        const id = linha.querySelector(".peca-nova-id").value;
+        const quantidade = Number(linha.querySelector(".peca-nova-qtd").value);
+        const item = estoquePorId.get(id);
+        if (!item) throw new Error("Selecione uma peça disponível ou remova a linha.");
+        if (!Number.isInteger(quantidade) || quantidade < 1 || quantidade > 2147483647) {
+          throw new Error("A quantidade de cada peça deve ser um número inteiro maior ou igual a 1.");
+        }
+        const somada = (agrupadas.get(id) || 0) + quantidade;
+        if (somada > 2147483647) throw new Error("Quantidade total da peça acima do limite.");
+        agrupadas.set(id, somada);
+      }
+      return [...agrupadas].map(([id, quantidade]) => ({ estoque_id: Number(id), quantidade }));
+    }
+
+    function atualizarTotalNovaOS() {
+      const linhas = document.querySelectorAll("#criar-pecas .linha-peca-nova");
+      const estoquePorId = new Map(dadosPainel.estoque.map(item => [String(item.id), item]));
+      const campoMaoObra = document.getElementById("form-os").elements.valor_mao_obra;
+      let total = Number(campoMaoObra.value || 0);
+      let valido = campoMaoObra.validity.valid && Number.isFinite(total) && total >= 0;
+      for (const linha of linhas) {
+        const item = estoquePorId.get(linha.querySelector(".peca-nova-id").value);
+        const qtd = linha.querySelector(".peca-nova-qtd");
+        const preco = Number(item?.preco_venda);
+        const quantidade = Number(qtd.value);
+        const parcial = preco * quantidade;
+        const ok = Boolean(item) && qtd.validity.valid && Number.isInteger(quantidade)
+          && quantidade >= 1 && Number.isFinite(parcial) && preco >= 0;
+        linha.querySelector(".peca-nova-valor").textContent = ok ? formataMoeda(parcial) : "—";
+        if (ok) total += parcial;
+        else valido = false;
+      }
+      try { lerPecasNovaOS(); } catch { valido = false; }
+      document.getElementById("pecas-nova-vazio").hidden = linhas.length > 0;
+      document.getElementById("total-nova-os").textContent = valido && Number.isFinite(total) ? formataMoeda(total) : "—";
+    }
+
     document.getElementById("form-os").addEventListener("submit", async (e) => {
       e.preventDefault();
       const sessao = getToken();
-      if (!sessao) return;
+      if (!sessao || criandoOS) return;
+      const pedido = {};
+      const botao = document.getElementById("btn-salvar-nova-os");
       try {
         const fd = new FormData(e.target);
-        const estId = fd.get("estoque_id");
         const payload = {
           cliente_id: Number(fd.get("cliente_id")),
           equipamento_id: fd.get("equipamento_id") ? Number(fd.get("equipamento_id")) : null,
@@ -1252,16 +1389,21 @@ document.getElementById("form-cliente")
           identificador: fd.get("identificador"),
           defeito_relatado: fd.get("defeito_relatado"),
           valor_mao_obra: Number(fd.get("valor_mao_obra") || 0),
-          pecas: estId
-            ? [{ estoque_id: Number(estId), quantidade: Number(fd.get("qtd_peca") || 1) }]
-            : [],
+          pecas: lerPecasNovaOS(),
         };
+        criandoOS = pedido;
+        botao.disabled = true;
         await api("/os", { method: "POST", body: JSON.stringify(payload) });
-        if (sessao !== getToken()) return;
+        if (sessao !== getToken() || criandoOS !== pedido) return;
         e.target.reset();
         await carregarTudo();
       } catch (err) {
         if (sessao === getToken()) alert(err.message);
+      } finally {
+        if (criandoOS === pedido) {
+          criandoOS = null;
+          botao.disabled = false;
+        }
       }
     });
 
@@ -1739,7 +1881,10 @@ document.getElementById("form-editar-os")
       document.getElementById("select-equipamento").replaceChildren(new Option("Nenhum equipamento vinculado", ""));
       document.getElementById("equipamento-select-cliente").replaceChildren(new Option("Selecione o cliente", ""));
       document.getElementById("filtro-cliente-equipamentos").replaceChildren(new Option("Todos os clientes", ""));
-      document.getElementById("select-estoque").replaceChildren(new Option("Nenhuma", ""));
+      criandoOS = null;
+      document.getElementById("btn-salvar-nova-os").disabled = false;
+      document.getElementById("criar-pecas").replaceChildren();
+      atualizarTotalNovaOS();
       const dialog = document.getElementById("dialog-detalhes-os");
       if (dialog.open) dialog.close();
       document.getElementById("conteudo-detalhes-os").replaceChildren();
@@ -2202,12 +2347,8 @@ async function excluirCliente(id) {
         equipamentosParaEdicao = dadosPainel.equipamentos;
         atualizarEquipamentosOS("editar-select-cliente", "editar-select-equipamento", undefined, equipamentosParaEdicao);
       }
-      const selectEstoque = document.getElementById("select-estoque");
-      const estoqueSelecionado = selectEstoque.value;
-      atualizarHTML("select-estoque", '<option value="">Nenhuma</option>' +
-        estoque.map(i => `<option value="${Number(i.id)}">#${escapeHTML(i.id)} · ${escapeHTML(i.nome)} (Saldo: ${escapeHTML(i.quantidade)})</option>`).join(""));
-      if (estoqueSelecionado && estoque.some(i => String(i.id) === estoqueSelecionado)) selectEstoque.value = estoqueSelecionado;
-      atualizarQuantidadePeca();
+      document.querySelectorAll("#criar-pecas .peca-nova-id").forEach(select => atualizarOpcoesPecaNova(select, estoque));
+      atualizarTotalNovaOS();
     }
 
     async function carregarTudo(silencioso = false) {
@@ -2237,21 +2378,13 @@ async function excluirCliente(id) {
       }
     }
 
-    function atualizarQuantidadePeca() {
-      const temPeca = Boolean(document.getElementById("select-estoque").value);
-      const campo = document.getElementById("form-os").elements.qtd_peca;
-
-      campo.disabled = !temPeca;
-      campo.required = temPeca;
-
-      if (!temPeca) campo.value = "1";
-    }
-
-    document.getElementById("select-estoque")
-      .addEventListener("change", atualizarQuantidadePeca);
-
-    document.getElementById("form-os")
-      .addEventListener("reset", () => setTimeout(atualizarQuantidadePeca, 0));
+    document.getElementById("btn-adicionar-peca-nova").addEventListener("click", adicionarPecaNova);
+    document.getElementById("form-os").addEventListener("input", atualizarTotalNovaOS);
+    document.getElementById("form-os").addEventListener("change", atualizarTotalNovaOS);
+    document.getElementById("form-os").addEventListener("reset", () => {
+      document.getElementById("criar-pecas").replaceChildren();
+      setTimeout(atualizarTotalNovaOS, 0);
+    });
 
     document.getElementById("select-cliente").addEventListener("change", () =>
       atualizarEquipamentosOS("select-cliente", "select-equipamento", ""));
