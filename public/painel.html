@@ -191,7 +191,15 @@
     td { padding: 13px 10px; border-bottom:1px solid #edf0f4; vertical-align:middle; }
     tbody tr:last-child td { border-bottom:0; }
     tbody tr:hover td { background: #fbfcff; }
-    .table-orders { min-width: 825px; }
+    .table-orders { min-width: 970px; }
+    .prazo-cell { min-width: 120px; }
+    .prazo-cell .btn-text { display: block; font-size: 11px; min-height: 0; padding: 4px 0; }
+    .prazo-cell .badge { margin-top: 4px; }
+    .prazo-atrasado { background: #fcecef; color: #b14b59; border-color: #f7d6dc; }
+    .prazo-hoje { background: #fff3d9; color: #926715; border-color: #f6e6be; }
+    .attention-count.atrasadas { color: #b14b59; }
+    #dialog-previsao-os { width: min(450px, calc(100vw - 30px)); }
+    #mensagem-previsao { margin: 10px 0; }
     .num { font-variant-numeric: tabular-nums; white-space:nowrap; }
     .cell-id { color: #687b97; font-weight: 650; white-space:nowrap; }
     .cell-main { color: var(--ink); font-weight: 650; max-width: 260px; overflow-wrap:anywhere; }
@@ -407,6 +415,7 @@
               <label>Item / Serviço <input type="text" name="item_descricao" required></label>
               <label>Identificador / Número de série <input type="text" name="identificador"></label>
               <label>Defeito relatado <input type="text" name="defeito_relatado"></label>
+              <label>Previsão de entrega (opcional) <input type="date" name="previsao_entrega" min="0001-01-01" max="9999-12-31"></label>
               <label>Mão de obra (R$) <input type="number" name="valor_mao_obra" min="0" step="0.01" value="0"></label>
               <div class="pecas-nova-os">
                 <div class="pecas-nova-cabecalho">
@@ -431,6 +440,7 @@
               <label>Item / Serviço <input type="text" name="item_descricao" required></label>
               <label>Identificador / Número de série <input type="text" name="identificador"></label>
               <label>Defeito relatado <input type="text" name="defeito_relatado"></label>
+              <label>Previsão de entrega (opcional) <input type="date" name="previsao_entrega" min="0001-01-01" max="9999-12-31"></label>
               <label>Mão de obra (R$) <input type="number" name="valor_mao_obra" min="0" step="0.01" required></label>
               <div style="grid-column:1/-1;">
                 <h3>Peças do orçamento</h3>
@@ -454,11 +464,17 @@
               <select id="filtro-status" aria-label="Filtrar por status" style="width:auto; font-size:12px;" onchange="filtrarOrdens()">
                 <option value="">Todos os status</option>
               </select>
+              <select id="filtro-prazo" aria-label="Filtrar por prazo" style="width:auto; font-size:12px;" onchange="filtrarOrdens()">
+                <option value="">Todos os prazos</option>
+                <option value="ATRASADAS">Atrasadas</option>
+                <option value="HOJE">Vencem hoje</option>
+                <option value="SEM_PRAZO">Ativas sem prazo</option>
+              </select>
             </div>
             <div class="table-wrap">
               <table class="table-orders">
-                <thead><tr><th>OS</th><th>Cliente</th><th>Item / Serviço</th><th>Valor</th><th>Status</th><th>Link</th><th>Ações</th></tr></thead>
-                <tbody id="lista-os"><tr><td colspan="7" class="empty">Carregando...</td></tr></tbody>
+                <thead><tr><th>OS</th><th>Cliente</th><th>Item / Serviço</th><th>Valor</th><th>Status</th><th>Previsão de entrega</th><th>Link</th><th>Ações</th></tr></thead>
+                <tbody id="lista-os"><tr><td colspan="8" class="empty">Carregando...</td></tr></tbody>
               </table>
             </div>
           </div>
@@ -647,6 +663,18 @@
           <p class="muted" id="status-historico-estoque" aria-live="polite"></p>
           <button type="button" class="btn-secondary hidden" id="btn-mais-historico" onclick="carregarPaginaHistoricoEstoque()">Carregar mais</button>
         </div>
+      </dialog>
+      <dialog id="dialog-previsao-os" aria-labelledby="titulo-previsao-os">
+        <div class="header-os">
+          <h2 id="titulo-previsao-os">Previsão de entrega</h2>
+          <button id="btn-fechar-previsao" type="button" class="btn-secondary" onclick="fecharPrevisaoOS()">Fechar</button>
+        </div>
+        <form id="form-previsao-os">
+          <label>Data prevista <input type="date" name="previsao_entrega" min="0001-01-01" max="9999-12-31"></label>
+          <p class="muted">Deixe em branco para remover a previsão. O link do cliente permanece o mesmo.</p>
+          <p id="mensagem-previsao" class="mensagem-erro" role="alert" hidden></p>
+          <div class="form-actions"><button id="btn-salvar-previsao" type="submit">Salvar prazo</button></div>
+        </form>
       </dialog>
       <dialog id="dialog-detalhes-os" aria-labelledby="titulo-detalhes-os">
         <div class="header-os"><h2 id="titulo-detalhes-os">Detalhes da OS</h2><button type="button" class="btn-arquivar" onclick="document.getElementById('dialog-detalhes-os').close()">Fechar</button></div>
@@ -1388,6 +1416,7 @@ document.getElementById("form-cliente")
           item_descricao: fd.get("item_descricao"),
           identificador: fd.get("identificador"),
           defeito_relatado: fd.get("defeito_relatado"),
+          previsao_entrega: fd.get("previsao_entrega") || null,
           valor_mao_obra: Number(fd.get("valor_mao_obra") || 0),
           pecas: lerPecasNovaOS(),
         };
@@ -1520,6 +1549,7 @@ async function verDetalhesOS(id) {
         ${campo("Identificador", os.identificador)}
         ${campo("Defeito relatado", os.defeito_relatado)}
         ${campo("Status", rotuloStatus(os.status))}
+        ${campo("Previsão de entrega", formatarPrevisao(os.previsao_entrega) + (os.atrasada ? " · Atrasada" : os.vence_hoje ? " · Vence hoje" : ""))}
         ${campo("Criado em", data(os.criado_em))}
         ${campo("Última atualização", data(os.atualizado_em))}
         ${campo("Arquivada", os.arquivada ? "Sim" : "Não")}
@@ -1616,6 +1646,7 @@ async function editarOs(id) {
     form.elements.item_descricao.value = os.item_descricao;
     form.elements.identificador.value = os.identificador || "";
     form.elements.defeito_relatado.value = os.defeito_relatado || "";
+    form.elements.previsao_entrega.value = os.previsao_entrega || "";
     form.elements.valor_mao_obra.value = os.valor_mao_obra;
 
     estoqueParaEdicao = estoque;
@@ -1624,6 +1655,7 @@ async function editarOs(id) {
     osEmEdicao = {
       id: os.id,
       token_original: os.token_publico,
+      previsao_original: os.previsao_entrega ?? null,
       sessao
     };
 
@@ -1699,6 +1731,8 @@ document.getElementById("form-editar-os")
       item_descricao: fd.get("item_descricao"),
       identificador: fd.get("identificador"),
       defeito_relatado: fd.get("defeito_relatado"),
+      previsao_entrega: fd.get("previsao_entrega") || null,
+      previsao_original: atual.previsao_original,
       valor_mao_obra: Number(fd.get("valor_mao_obra")),
       token_original: atual.token_original,
       pecas
@@ -1842,9 +1876,101 @@ document.getElementById("form-editar-os")
       card.scrollIntoView({ behavior: "smooth", block: "start" });
     }
 
+    function podeEditarPrevisao(os) {
+      return !os.arquivada && ["ORCAMENTO", "APROVADO", "EM_ANDAMENTO", "PRONTO"].includes(os.status);
+    }
+
+    function formatarPrevisao(valor) {
+      return typeof valor === "string" && /^\d{4}-\d{2}-\d{2}$/.test(valor)
+        ? valor.split("-").reverse().join("/") : "Sem prazo";
+    }
+
+    function badgePrazo(os) {
+      if (os.atrasada) return '<span class="badge prazo-atrasado">Atrasada</span>';
+      if (os.vence_hoje) return '<span class="badge prazo-hoje">Vence hoje</span>';
+      return "";
+    }
+
+    let previsaoEmEdicao = null;
+    let salvandoPrevisao = false;
+
+    function abrirPrevisaoOS(id) {
+      if (salvandoPrevisao || !getToken()) return;
+      const os = dadosPainel.ordens.find(item => Number(item.id) === Number(id));
+      if (!os || !podeEditarPrevisao(os)) return alert("Somente ordens ativas podem ter o prazo alterado.");
+      if (Number(osEmEdicao?.id) === Number(id)) {
+        return alert("Altere a previsão no formulário de edição do orçamento já aberto.");
+      }
+      previsaoEmEdicao = { id: os.id, original: os.previsao_entrega ?? null, sessao: getToken() };
+      document.getElementById("titulo-previsao-os").textContent = "Previsão da OS #" + os.id;
+      document.getElementById("form-previsao-os").elements.previsao_entrega.value = os.previsao_entrega || "";
+      document.getElementById("mensagem-previsao").hidden = true;
+      const dialog = document.getElementById("dialog-previsao-os");
+      if (!dialog.open) dialog.showModal();
+    }
+
+    function fecharPrevisaoOS(forcar = false) {
+      if (salvandoPrevisao && !forcar) return;
+      previsaoEmEdicao = null;
+      salvandoPrevisao = false;
+      const dialog = document.getElementById("dialog-previsao-os");
+      if (dialog.open) dialog.close();
+      document.getElementById("form-previsao-os").reset();
+      document.getElementById("mensagem-previsao").hidden = true;
+      document.getElementById("btn-fechar-previsao").disabled = false;
+      document.getElementById("btn-salvar-previsao").disabled = false;
+    }
+
+    document.getElementById("dialog-previsao-os").addEventListener("cancel", e => {
+      e.preventDefault();
+      fecharPrevisaoOS();
+    });
+
+    document.getElementById("form-previsao-os").addEventListener("submit", async e => {
+      e.preventDefault();
+      const atual = previsaoEmEdicao;
+      if (!atual || salvandoPrevisao || atual.sessao !== getToken()) return;
+      const nova = e.target.elements.previsao_entrega.value || null;
+      const mensagem = document.getElementById("mensagem-previsao");
+      mensagem.hidden = true;
+      salvandoPrevisao = true;
+      document.getElementById("btn-fechar-previsao").disabled = true;
+      document.getElementById("btn-salvar-previsao").disabled = true;
+      try {
+        await api("/os/" + atual.id + "/previsao", {
+          method: "PATCH",
+          body: JSON.stringify({ previsao_entrega: nova, previsao_original: atual.original })
+        });
+        if (previsaoEmEdicao !== atual || atual.sessao !== getToken()) return;
+        fecharPrevisaoOS(true);
+        await carregarTudo();
+      } catch (erro) {
+        if (previsaoEmEdicao === atual && atual.sessao === getToken()) {
+          mensagem.textContent = erro.message;
+          mensagem.hidden = false;
+        }
+      } finally {
+        if (previsaoEmEdicao === atual) {
+          salvandoPrevisao = false;
+          document.getElementById("btn-fechar-previsao").disabled = false;
+          document.getElementById("btn-salvar-previsao").disabled = false;
+        }
+      }
+    });
+
+    function abrirOrdensPorPrazo(filtro) {
+      mostrarPagina("ordens");
+      document.getElementById("filtro-status").value = "";
+      document.getElementById("filtro-prazo").value = filtro;
+      document.getElementById("busca-os").value = "";
+      document.getElementById("chk-arquivadas").checked = false;
+      filtrarOrdens();
+    }
+
     function abrirOrdensFiltradas(status) {
       mostrarPagina("ordens");
       document.getElementById("filtro-status").value = status;
+      document.getElementById("filtro-prazo").value = "";
       document.getElementById("busca-os").value = "";
       document.getElementById("chk-arquivadas").checked = false;
       filtrarOrdens();
@@ -1869,7 +1995,7 @@ document.getElementById("form-editar-os")
       dadosPainel = { clientes: [], estoque: [], ordens: [], equipamentos: [] };
       htmlRenderizado.clear();
       ultimaAplicada = ++requisicaoPainel;
-      ["busca-os", "busca-clientes", "busca-estoque", "filtro-status", "busca-equipamentos", "filtro-cliente-equipamentos"].forEach(id => {
+      ["busca-os", "busca-clientes", "busca-estoque", "filtro-status", "filtro-prazo", "busca-equipamentos", "filtro-cliente-equipamentos"].forEach(id => {
         document.getElementById(id).value = "";
       });
       ["chk-arquivadas", "chk-estoque-baixo"].forEach(id => {
@@ -1888,6 +2014,7 @@ document.getElementById("form-editar-os")
       const dialog = document.getElementById("dialog-detalhes-os");
       if (dialog.open) dialog.close();
       document.getElementById("conteudo-detalhes-os").replaceChildren();
+      fecharPrevisaoOS(true);
       renderizarPainel();
     }
 
@@ -1907,6 +2034,8 @@ document.getElementById("form-editar-os")
       const abertas = ["ORCAMENTO", "APROVADO", "EM_ANDAMENTO", "PRONTO"]
         .reduce((soma, chave) => soma + contagens[chave], 0);
       const baixo = estoque.filter(item => item.alerta_baixo).length;
+      const atrasadas = ordens.filter(os => !os.arquivada && os.atrasada === true).length;
+      const vencemHoje = ordens.filter(os => !os.arquivada && os.vence_hoje === true).length;
       document.getElementById("metric-abertas").textContent = abertas;
       document.getElementById("metric-pendentes").textContent = contagens.ORCAMENTO;
       document.getElementById("metric-andamento").textContent = contagens.EM_ANDAMENTO;
@@ -1924,6 +2053,12 @@ document.getElementById("form-editar-os")
         </div>
       `).join(""));
       atualizarHTML("pontos-atencao", `
+        <button class="attention-item" type="button" onclick="abrirOrdensPorPrazo('ATRASADAS')">
+          <span>Ordens atrasadas<small>Prazo de entrega vencido</small></span><span class="attention-count ${atrasadas ? "atrasadas" : ""}">${atrasadas} →</span>
+        </button>
+        <button class="attention-item" type="button" onclick="abrirOrdensPorPrazo('HOJE')">
+          <span>Entregas previstas para hoje<small>Serviços com prazo neste dia</small></span><span class="attention-count">${vencemHoje} →</span>
+        </button>
         <button class="attention-item" type="button" onclick="abrirOrdensFiltradas('ORCAMENTO')">
           <span>Orçamentos pendentes<small>Acompanhar aprovações</small></span><span class="attention-count">${contagens.ORCAMENTO} →</span>
         </button>
@@ -1939,8 +2074,8 @@ document.getElementById("form-editar-os")
         <tr>
           <td class="cell-id">#${escapeHTML(os.id)}</td>
           <td>${escapeHTML(os.cliente_nome)}</td>
-          <td class="cell-main">${escapeHTML(os.item_descricao)}</td>
-          <td><span class="badge st-${statusSeguro(os.status)}">${escapeHTML(rotuloStatus(os.status))}</span></td>
+          <td class="cell-main">${escapeHTML(os.item_descricao)}${os.previsao_entrega ? `<br><small>Prazo: ${formatarPrevisao(os.previsao_entrega)}</small>` : ""}</td>
+          <td><span class="badge st-${statusSeguro(os.status)}">${escapeHTML(rotuloStatus(os.status))}</span>${os.atrasada || os.vence_hoje ? "<br>" + badgePrazo(os) : ""}</td>
           <td class="num">${formataMoeda(os.valor_total)}</td>
           <td><button type="button" class="btn-secondary" onclick="verDetalhesOS(${Number(os.id)})">Detalhes</button></td>
         </tr>
@@ -1958,9 +2093,14 @@ document.getElementById("form-editar-os")
       const mostrarArquivadas = document.getElementById("chk-arquivadas").checked;
       const busca = normalizar(document.getElementById("busca-os").value).replace(/^#/, "");
       const filtroStatus = document.getElementById("filtro-status").value;
+      const filtroPrazo = document.getElementById("filtro-prazo").value;
       const ordens = dadosPainel.ordens.filter(os =>
         (mostrarArquivadas || !os.arquivada) &&
         (!filtroStatus || os.status === filtroStatus) &&
+        (!filtroPrazo ||
+          (filtroPrazo === "ATRASADAS" && os.atrasada === true) ||
+          (filtroPrazo === "HOJE" && os.vence_hoje === true) ||
+          (filtroPrazo === "SEM_PRAZO" && podeEditarPrevisao(os) && !os.previsao_entrega)) &&
         contem(busca, os.id, os.cliente_nome, os.item_descricao, os.identificador, os.defeito_relatado)
       );
       document.getElementById("total-ordens").textContent = `${ordens.length} ordem(ns) na lista`;
@@ -1981,6 +2121,10 @@ document.getElementById("form-editar-os")
                 ${STATUS_META.map(s => `<option value="${s.key}" ${os.status === s.key ? "selected" : ""}>${s.label}</option>`).join("")}
               </select>
             </td>
+            <td class="prazo-cell"><span class="num">${formatarPrevisao(os.previsao_entrega)}</span>
+              ${os.atrasada || os.vence_hoje ? "<br>" + badgePrazo(os) : ""}
+              ${podeEditarPrevisao(os) ? `<button type="button" class="btn-text" aria-label="Alterar previsão da OS ${id}" onclick="abrirPrevisaoOS(${id})">${os.previsao_entrega ? "Alterar" : "Definir prazo"}</button>` : ""}
+            </td>
             <td><a href="/os-cliente/${encodeURIComponent(os.token_publico)}" target="_blank" rel="noopener noreferrer">Abrir link ↗</a></td>
             <td><div class="acoes-os">
               <button type="button" class="btn-secondary" onclick="verDetalhesOS(${id})">Detalhes</button>
@@ -1990,7 +2134,7 @@ document.getElementById("form-editar-os")
               <button type="button" class="btn-excluir" onclick="excluirOs(${id})">Excluir</button>
             </div></td>
           </tr>`;
-      }).join("") || '<tr><td colspan="7" class="empty">Nenhuma ordem encontrada.</td></tr>');
+      }).join("") || '<tr><td colspan="8" class="empty">Nenhuma ordem encontrada.</td></tr>');
       novasAprovacoes.forEach(id => setTimeout(() => {
         document.getElementById("os-row-" + id)?.classList.remove("aprovado-flash");
       }, 1800));

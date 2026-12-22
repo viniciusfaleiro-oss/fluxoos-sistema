@@ -1134,6 +1134,40 @@ function erroOS(status, mensagem) {
   throw erro;
 }
 
+// Prazos são datas civis, sem horário nem conversão de fuso no navegador.
+const STATUS_PRAZO_EDITAVEL = ["ORCAMENTO", "APROVADO", "EM_ANDAMENTO", "PRONTO"];
+const COLUNAS_PRAZO_OS = `
+  to_char(os.previsao_entrega, 'YYYY-MM-DD') AS previsao_entrega_iso,
+  COALESCE(
+    os.previsao_entrega < (CURRENT_TIMESTAMP AT TIME ZONE 'America/Sao_Paulo')::date
+    AND os.arquivada = 0
+    AND os.status IN ('APROVADO', 'EM_ANDAMENTO', 'PRONTO'),
+    false
+  ) AS atrasada,
+  COALESCE(
+    os.previsao_entrega = (CURRENT_TIMESTAMP AT TIME ZONE 'America/Sao_Paulo')::date
+    AND os.arquivada = 0
+    AND os.status IN ('APROVADO', 'EM_ANDAMENTO', 'PRONTO'),
+    false
+  ) AS vence_hoje`;
+
+function validarPrevisaoEntrega(valor) {
+  if (valor == null || valor === "") return null;
+  if (typeof valor !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(valor) || valor.startsWith("0000-")) {
+    erroOS(400, "Previsão de entrega inválida. Informe uma data no formato AAAA-MM-DD.");
+  }
+  const data = new Date(valor + "T00:00:00.000Z");
+  if (!Number.isFinite(data.getTime()) || data.toISOString().slice(0, 10) !== valor) {
+    erroOS(400, "Previsão de entrega inválida.");
+  }
+  return valor;
+}
+
+function serializarPrazoOS(os) {
+  const { previsao_entrega_iso, ...registro } = os;
+  return { ...registro, previsao_entrega: previsao_entrega_iso ?? null };
+}
+
 function responderErroOS(res, erro) {
   if (erro.statusOS) {
     return res.status(erro.statusOS).json({
@@ -1261,6 +1295,7 @@ app.post("/os", autenticar, async (req, res) => {
       item_descricao,
       identificador,
       defeito_relatado,
+      previsao_entrega,
       valor_mao_obra,
       pecas,
       status,
@@ -1270,6 +1305,7 @@ app.post("/os", autenticar, async (req, res) => {
     const clienteId = Number(cliente_id);
     const maoObra = Number(valor_mao_obra ?? 0);
     const statusInicial = status || "ORCAMENTO";
+    const previsaoEntrega = validarPrevisaoEntrega(previsao_entrega);
 
     if (
       !Number.isInteger(clienteId) ||
@@ -1362,8 +1398,8 @@ app.post("/os", autenticar, async (req, res) => {
         `INSERT INTO ordens_servico
          (empresa_id, cliente_id, equipamento_id, item_descricao,
           identificador, defeito_relatado, status,
-          valor_mao_obra, valor_total, token_publico)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          valor_mao_obra, valor_total, token_publico, previsao_entrega)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           empresaId,
           clienteId,
@@ -1375,6 +1411,7 @@ app.post("/os", autenticar, async (req, res) => {
           maoObra,
           valorTotal,
           tokenPublico,
+          previsaoEntrega,
         ]
       );
 
@@ -1415,6 +1452,7 @@ app.post("/os", autenticar, async (req, res) => {
       return {
         id: osId,
         status: statusInicial,
+        previsao_entrega: previsaoEntrega,
         valor_total: valorTotal,
         token_publico: tokenPublico,
         link_acompanhamento: `/os-cliente/${tokenPublico}`,
@@ -1433,14 +1471,14 @@ app.get("/os", autenticar, async (req, res) => {
   const filtroArquivada = incluirArquivadas ? "" : "AND os.arquivada = 0";
 
   const lista = await db.all(
-    `SELECT os.*, c.nome AS cliente_nome, c.telefone AS cliente_telefone
+    `SELECT os.*, ${COLUNAS_PRAZO_OS}, c.nome AS cliente_nome, c.telefone AS cliente_telefone
      FROM ordens_servico os
      JOIN clientes c ON c.id = os.cliente_id AND c.empresa_id = os.empresa_id AND c.empresa_id = os.empresa_id AND c.empresa_id = os.empresa_id AND c.empresa_id = os.empresa_id
      WHERE os.empresa_id = ? ${filtroArquivada}
      ORDER BY os.id DESC`,
     [req.usuario.empresa_id]
   );
-  res.json(lista);
+  res.json(lista.map(serializarPrazoOS));
 });
 
 app.get("/os/:id", autenticar, async (req, res) => {
@@ -1458,8 +1496,8 @@ app.get("/os/:id", autenticar, async (req, res) => {
 
     const resultado = await db.transacao(async (tx) => {
       const os = await tx.get(
-        `SELECT * FROM ordens_servico
-         WHERE id = ? AND empresa_id = ?
+        `SELECT os.*, ${COLUNAS_PRAZO_OS} FROM ordens_servico os
+         WHERE os.id = ? AND os.empresa_id = ?
          FOR SHARE`,
         [osId, empresaId]
       );
@@ -1481,7 +1519,7 @@ app.get("/os/:id", autenticar, async (req, res) => {
         [empresaId, osId]
       );
 
-      return { ...os, pecas };
+      return { ...serializarPrazoOS(os), pecas };
     });
 
     res.json(resultado);
@@ -1502,6 +1540,8 @@ app.put("/os/:id", autenticar, async (req, res) => {
       item_descricao,
       identificador,
       defeito_relatado,
+      previsao_entrega,
+      previsao_original,
       valor_mao_obra,
       pecas,
       token_original
@@ -1509,6 +1549,10 @@ app.put("/os/:id", autenticar, async (req, res) => {
 
     const clienteId = Number(cliente_id);
     const maoObra = Number(valor_mao_obra ?? 0);
+    const previsaoSolicitada = previsao_entrega === undefined
+      ? undefined : validarPrevisaoEntrega(previsao_entrega);
+    const previsaoOriginal = previsao_original === undefined
+      ? undefined : validarPrevisaoEntrega(previsao_original);
 
     if (
       !Number.isInteger(osId) ||
@@ -1538,7 +1582,7 @@ app.put("/os/:id", autenticar, async (req, res) => {
 
     const resultado = await db.transacao(async (tx) => {
       const os = await tx.get(
-        `SELECT * FROM ordens_servico
+        `SELECT *, to_char(previsao_entrega, 'YYYY-MM-DD') AS previsao_entrega_iso FROM ordens_servico
          WHERE id = ? AND empresa_id = ?
          FOR UPDATE`,
         [osId, empresaId]
@@ -1559,6 +1603,12 @@ app.put("/os/:id", autenticar, async (req, res) => {
       if (token_original !== os.token_publico) {
         erroOS(409, "Este orçamento foi alterado. Atualize a página.");
       }
+
+      const previsaoAtual = os.previsao_entrega_iso ?? null;
+      if (previsaoOriginal !== undefined && previsaoOriginal !== previsaoAtual) {
+        erroOS(409, "A previsão de entrega foi alterada. Reabra o orçamento.");
+      }
+      const previsaoEntrega = previsaoSolicitada === undefined ? previsaoAtual : previsaoSolicitada;
 
       const cliente = await tx.get(
         "SELECT id FROM clientes WHERE id = ? AND empresa_id = ?",
@@ -1655,6 +1705,7 @@ app.put("/os/:id", autenticar, async (req, res) => {
              item_descricao = ?,
              identificador = ?,
              defeito_relatado = ?,
+             previsao_entrega = ?,
              valor_mao_obra = ?,
              valor_total = ?,
              token_publico = ?,
@@ -1666,6 +1717,7 @@ app.put("/os/:id", autenticar, async (req, res) => {
           item_descricao.trim(),
           identificador || null,
           defeito_relatado || null,
+          previsaoEntrega,
           maoObra,
           valorTotal,
           novoToken,
@@ -1677,6 +1729,7 @@ app.put("/os/:id", autenticar, async (req, res) => {
       return {
         mensagem: "Orçamento atualizado com sucesso.",
         id: osId,
+        previsao_entrega: previsaoEntrega,
         valor_total: valorTotal,
         token_publico: novoToken,
         link_acompanhamento: `/os-cliente/${novoToken}`
@@ -1691,6 +1744,53 @@ app.put("/os/:id", autenticar, async (req, res) => {
 
     res.json(resultado);
 
+  } catch (erro) {
+    responderErroOS(res, erro);
+  }
+});
+
+app.patch("/os/:id/previsao", autenticar, async (req, res) => {
+  try {
+    const empresaId = req.usuario.empresa_id;
+    const osId = Number(req.params.id);
+    if (!Number.isInteger(osId) || osId <= 0 || osId > 2147483647) {
+      erroOS(400, "ID inválido.");
+    }
+    const body = req.body || {};
+    if (!Object.hasOwn(body, "previsao_entrega") || !Object.hasOwn(body, "previsao_original")) {
+      erroOS(400, "Informe a previsão atual e a nova previsão de entrega.");
+    }
+    const nova = validarPrevisaoEntrega(body.previsao_entrega);
+    const original = validarPrevisaoEntrega(body.previsao_original);
+
+    const resultado = await db.transacao(async (tx) => {
+      const os = await tx.get(
+        `SELECT id, status, arquivada, to_char(previsao_entrega, 'YYYY-MM-DD') AS previsao_entrega
+         FROM ordens_servico WHERE id = ? AND empresa_id = ? FOR UPDATE`,
+        [osId, empresaId]
+      );
+      if (!os) erroOS(404, "Ordem não encontrada.");
+      if (os.arquivada || !STATUS_PRAZO_EDITAVEL.includes(os.status)) {
+        erroOS(409, "Somente ordens ativas podem ter o prazo alterado.");
+      }
+      if ((os.previsao_entrega ?? null) !== original) {
+        erroOS(409, "A previsão foi alterada por outra pessoa. Feche e reabra a edição.");
+      }
+      if (nova !== original) {
+        await tx.run(
+          `UPDATE ordens_servico
+           SET previsao_entrega = ?, atualizado_em = CURRENT_TIMESTAMP
+           WHERE id = ? AND empresa_id = ?`,
+          [nova, osId, empresaId]
+        );
+      }
+      return { id: osId, status: os.status, previsao_entrega: nova };
+    });
+
+    notificarEmpresa(empresaId, {
+      tipo: "OS_ATUALIZADA", osId, status: resultado.status
+    });
+    res.json(resultado);
   } catch (erro) {
     responderErroOS(res, erro);
   }
@@ -1862,6 +1962,7 @@ app.get("/publico/os/:token", async (req, res) => {
   const os = await db.get(
     `SELECT os.id, os.item_descricao, os.identificador, os.defeito_relatado, os.status,
             os.valor_mao_obra, os.valor_total, os.criado_em, os.atualizado_em,
+            to_char(os.previsao_entrega, 'YYYY-MM-DD') AS previsao_entrega,
             c.nome AS cliente_nome, e.nome AS empresa_nome, e.telefone AS empresa_telefone
      FROM ordens_servico os
      JOIN clientes c ON c.id = os.cliente_id AND c.empresa_id = os.empresa_id AND c.empresa_id = os.empresa_id AND c.empresa_id = os.empresa_id
@@ -2039,6 +2140,8 @@ app.get("/os-cliente/:token", (req, res) => {
           "<div class='linha'><strong>Item / Serviço</strong><span>" + escapeHTML(dados.item_descricao) + "</span></div>" +
           (dados.identificador ? "<div class='linha'><strong>Identificação</strong><span>" + escapeHTML(dados.identificador) + "</span></div>" : "") +
           (dados.defeito_relatado ? "<div class='linha'><strong>Relato</strong><span>" + escapeHTML(dados.defeito_relatado) + "</span></div>" : "") +
+          (dados.previsao_entrega && ["ORCAMENTO", "APROVADO", "EM_ANDAMENTO", "PRONTO"].includes(dados.status)
+            ? "<div class='linha'><strong>Previsão de entrega</strong><span>" + escapeHTML(dados.previsao_entrega.split("-").reverse().join("/")) + "</span></div>" : "") +
           pecasHtml +
           "<div class='linha'><span>Mão de obra</span><strong>R$ " + Number(dados.valor_mao_obra).toFixed(2) + "</strong></div>" +
           "<div class='total'><span>Total</span><span>R$ " + Number(dados.valor_total).toFixed(2) + "</span></div>" +

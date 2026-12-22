@@ -82,6 +82,7 @@ async function conectarBanco() {
         token_publico TEXT NOT NULL UNIQUE,
         estoque_baixado INTEGER NOT NULL DEFAULT 0,
         arquivada INTEGER NOT NULL DEFAULT 0,
+        previsao_entrega DATE,
         criado_em TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
         atualizado_em TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
       );
@@ -344,6 +345,11 @@ await client.query(`
         WHERE m.empresa_id = e.empresa_id
         AND m.estoque_id = e.id
       );
+    `);
+
+    await client.query(`
+      ALTER TABLE workflow.ordens_servico
+      ADD COLUMN IF NOT EXISTS previsao_entrega DATE;
     `);
 
     await client.query("COMMIT");
