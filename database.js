@@ -30,6 +30,8 @@ async function conectarBanco() {
 
   try {
     await client.query("BEGIN");
+    // Impede que dois processos executem a migração estrutural simultaneamente.
+    await client.query("SELECT pg_advisory_xact_lock(68191711)");
 
     await client.query(`
       CREATE SCHEMA IF NOT EXISTS workflow;
@@ -351,6 +353,8 @@ await client.query(`
       ALTER TABLE workflow.ordens_servico
       ADD COLUMN IF NOT EXISTS previsao_entrega DATE;
     `);
+
+    await client.query(fs.readFileSync(path.join(__dirname, "migrations", "comercial.sql"), "utf8"));
 
     await client.query("COMMIT");
   } catch (err) {

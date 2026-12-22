@@ -284,7 +284,54 @@
     @media (min-width: 481px) and (max-width: 780px) { .nav { grid-template-columns: repeat(5,minmax(0,1fr)); } }
     @media (max-width: 480px) { .nav { grid-template-columns: repeat(3,minmax(0,1fr)); } }
     @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior:auto!important; transition:none!important; } }
-  </style>
+  body.funcionario [data-proprietario]{display:none!important}
+    body:not([data-permissoes~="CLIENTES_CONSULTAR"]) [data-permissao="CLIENTES_CONSULTAR"]{display:none!important}
+    body:not([data-permissoes~="CLIENTES_EDITAR"]) [data-permissao="CLIENTES_EDITAR"]{display:none!important}
+    body:not([data-permissoes~="EQUIPAMENTOS_CONSULTAR"]) [data-permissao="EQUIPAMENTOS_CONSULTAR"]{display:none!important}
+    body:not([data-permissoes~="EQUIPAMENTOS_EDITAR"]) [data-permissao="EQUIPAMENTOS_EDITAR"]{display:none!important}
+    body:not([data-permissoes~="OS_CONSULTAR"]) [data-permissao="OS_CONSULTAR"]{display:none!important}
+    body:not([data-permissoes~="OS_EDITAR"]) [data-permissao="OS_EDITAR"]{display:none!important}
+    body:not([data-permissoes~="OS_GERENCIAR"]) [data-permissao="OS_GERENCIAR"]{display:none!important}
+    body:not([data-permissoes~="ESTOQUE_CONSULTAR"]) [data-permissao="ESTOQUE_CONSULTAR"]{display:none!important}
+    body:not([data-permissoes~="ESTOQUE_CADASTRAR"]) [data-permissao="ESTOQUE_CADASTRAR"]{display:none!important}
+    body:not([data-permissoes~="ESTOQUE_MOVIMENTAR"]) [data-permissao="ESTOQUE_MOVIMENTAR"]{display:none!important}
+    body:not([data-permissoes~="FINANCEIRO_CONSULTAR"]) [data-permissao="FINANCEIRO_CONSULTAR"]{display:none!important}
+    body:not([data-permissoes~="FINANCEIRO_RECEBER"]) [data-permissao="FINANCEIRO_RECEBER"]{display:none!important}
+    body:not([data-permissoes~="FINANCEIRO_AJUSTAR"]) [data-permissao="FINANCEIRO_AJUSTAR"]{display:none!important}
+    body:not([data-permissoes~="EMPRESA_CONFIGURAR"]) [data-permissao="EMPRESA_CONFIGURAR"]{display:none!important}
+    .permissoes-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:8px;margin:12px 0}
+    .permissao-item{align-items:flex-start;padding:10px;border:1px solid var(--border);border-radius:8px;margin:0!important}
+
+    label.inline.permissao-item {
+        align-items: flex-start;
+        white-space: normal;
+        min-width: 0;
+    }
+    .permissao-item span {
+        flex: 1;
+        min-width: 0;
+        overflow-wrap: anywhere;
+        line-height: 1.5;
+    }
+    .permissao-item input {
+        flex: 0 0 auto;
+        margin-top: 3px;
+    }
+    #form-equipe fieldset {
+        min-inline-size: 0;
+    }
+
+    body:not([data-permissoes~="CLIENTES_EDITAR"]) [data-page="clientes"] .workspace-grid,body:not([data-permissoes~="EQUIPAMENTOS_EDITAR"]) [data-page="equipamentos"] .workspace-grid{grid-template-columns:1fr}
+
+    .comercial-pendente{max-width:560px;margin:8vh auto;padding:24px}
+    .comercial-ficha{grid-column:1/-1}
+    .comercial-ficha .grid-2{padding-top:16px}
+    .comercial-msg{white-space:pre-wrap;overflow-wrap:anywhere}
+    .comercial-table td{vertical-align:top}
+    .comercial-form{max-width:850px}
+    .comercial-form textarea{min-height:80px;resize:vertical}
+    .comercial-logo{max-width:150px;max-height:70px;object-fit:contain}
+    </style>
 </head>
 <body>
   <div id="box-auth">
@@ -304,35 +351,43 @@
           <form id="form-login">
             <label>E-mail <input type="email" name="email" autocomplete="username" required></label>
             <label>Senha <input type="password" name="senha" autocomplete="current-password" required></label>
-            <button class="btn-primary" type="submit">Entrar</button>
+            <button class="btn-primary" type="submit">Entrar</button><small>Esqueceu sua senha? Solicite um link de recuperação ao responsável pelo acesso.</small>
           </form>
         </section>
         <section id="acesso-registro" class="hidden">
           <h2>Crie sua conta</h2>
-          <p class="muted" style="margin-bottom:20px">Cadastre sua empresa no WorkFlow.</p>
+          <p class="muted" style="margin-bottom:20px">Cadastre sua empresa no WorkFlow. O acesso depende de liberação da assinatura.</p>
           <form id="form-registro">
             <label>Nome da empresa <input type="text" name="nome_empresa" required></label>
             <label>Telefone <input type="text" name="telefone_empresa"></label>
             <label>Seu nome <input type="text" name="nome_usuario" required></label>
             <label>E-mail <input type="email" name="email" autocomplete="email" required></label>
-            <label>Senha <input type="password" name="senha" autocomplete="new-password" required></label>
+            <label>Senha <input type="password" name="senha" autocomplete="new-password" minlength="10" maxlength="72" required></label>
             <button class="btn-primary" type="submit">Criar conta</button>
           </form>
         </section>
       </div>
     </main>
   </div>
-  <div id="box-painel" class="hidden">
+  <section id="box-pendente" class="hidden card comercial-pendente">
+    <div class="brand"><img class="brand-mark" src="/assets/workflow-icon.png" alt="" width="37" height="37">WorkFlow</div>
+    <h2 id="pendente-titulo">Verificando acesso...</h2><p id="pendente-info" class="muted"></p>
+    <div class="acoes-os"><button type="button" onclick="atualizarAuth()">Verificar acesso</button><button type="button" class="btn-secondary" onclick="abrirSenha()">Alterar senha</button><button class="btn-secondary" type="button" onclick="sair()">Sair</button></div>
+    </section>
+    <div id="box-painel" class="hidden">
     <aside class="sidebar">
       <div class="brand"><img class="brand-mark" src="/assets/workflow-icon.png" alt="" width="37" height="37">WorkFlow</div>
       <nav aria-label="Navegação principal">
         <div class="nav-caption">Gestão</div>
         <div class="nav">
           <button class="active" type="button" data-nav="dashboard" onclick="mostrarPagina('dashboard')" aria-current="page"><span class="nav-icon" aria-hidden="true">▦</span>Visão geral</button>
-          <button type="button" data-nav="ordens" onclick="mostrarPagina('ordens')"><span class="nav-icon" aria-hidden="true">▤</span>Ordens de serviço</button>
-          <button type="button" data-nav="clientes" onclick="mostrarPagina('clientes')"><span class="nav-icon" aria-hidden="true">♙</span>Clientes</button>
-          <button type="button" data-nav="equipamentos" onclick="mostrarPagina('equipamentos')"><span class="nav-icon" aria-hidden="true">▣</span>Equipamentos</button>
-          <button type="button" data-nav="estoque" onclick="mostrarPagina('estoque')"><span class="nav-icon" aria-hidden="true">▧</span>Estoque</button>
+          <button type="button" data-permissao="OS_CONSULTAR" data-nav="ordens" onclick="mostrarPagina('ordens')"><span class="nav-icon" aria-hidden="true">▤</span>Ordens de serviço</button>
+          <button type="button" data-permissao="CLIENTES_CONSULTAR" data-nav="clientes" onclick="mostrarPagina('clientes')"><span class="nav-icon" aria-hidden="true">♙</span>Clientes</button>
+          <button type="button" data-permissao="EQUIPAMENTOS_CONSULTAR" data-nav="equipamentos" onclick="mostrarPagina('equipamentos')"><span class="nav-icon" aria-hidden="true">▣</span>Equipamentos</button>
+          <button type="button" data-permissao="ESTOQUE_CONSULTAR" data-nav="estoque" onclick="mostrarPagina('estoque')"><span class="nav-icon" aria-hidden="true">▧</span>Estoque</button>
+          <button type="button" data-permissao="FINANCEIRO_CONSULTAR" data-nav="financeiro" onclick="mostrarPagina('financeiro')"><span class="nav-icon">R$</span>Financeiro</button>
+          <button type="button" data-proprietario data-nav="equipe" onclick="mostrarPagina('equipe')"><span class="nav-icon">♙</span>Equipe</button>
+          <button type="button" data-permissao="EMPRESA_CONFIGURAR" data-nav="configuracoes" onclick="mostrarPagina('configuracoes')"><span class="nav-icon">⚙</span>Configurações</button>
         </div>
       </nav>
       <div class="sidebar-bottom">
@@ -342,6 +397,7 @@
             aria-live="polite"></strong>
         </div>
         <div class="session"><span class="dot"></span><span id="status-sessao">Não autenticado</span></div>
+        <button type="button" onclick="abrirSenha()">Alterar senha</button>
         <button id="btn-sair" class="hidden" type="button" onclick="sair()">Sair da conta</button>
       </div>
     </aside>
@@ -353,12 +409,13 @@
         </div>
         <div class="topbar-actions">
           <span class="live-note"><span class="dot"></span>Atualização automática</span>
-          <button class="btn-primary" type="button" onclick="abrirNovaOS()">+ Nova OS</button>
+          <button data-permissao="OS_EDITAR" class="btn-primary" type="button" onclick="abrirNovaOS()">+ Nova OS</button>
         </div>
       </header>
       <div class="content">
         <section class="page" data-page="dashboard">
-          <div class="metrics" aria-label="Indicadores das ordens de serviço">
+          <div id="dashboard-sem-os" class="card hidden"><p>Selecione uma área autorizada no menu. Seu proprietário pode configurar seus acessos.</p></div>
+          <div class="metrics" data-permissao="OS_CONSULTAR" aria-label="Indicadores das ordens de serviço">
             <article class="metric">
               <div class="metric-top"><span>OS abertas</span><span class="metric-icon" aria-hidden="true">▤</span></div>
               <strong class="metric-value" id="metric-abertas">—</strong><span class="metric-sub">Orçamentos e serviços ativos</span>
@@ -376,7 +433,7 @@
               <strong class="metric-value" id="metric-prontas">—</strong><span class="metric-sub">Serviços finalizados</span>
             </article>
           </div>
-          <div class="dashboard-grid">
+          <div class="dashboard-grid" data-permissao="OS_CONSULTAR">
             <div class="card">
               <div class="card-header"><div><h2>Andamento dos serviços</h2><p>Distribuição das ordens não arquivadas</p></div></div>
               <div id="grafico-status" class="status-chart"><p class="muted">Carregando...</p></div>
@@ -386,7 +443,7 @@
               <div id="pontos-atencao" class="attention-list"><p class="muted">Carregando...</p></div>
             </div>
           </div>
-          <div class="card">
+          <div class="card" data-permissao="OS_CONSULTAR">
             <div class="card-header">
               <div><h2>Ordens recentes</h2><p>Últimos registros não arquivados</p></div>
               <button class="btn-text" type="button" onclick="mostrarPagina('ordens')">Ver todas →</button>
@@ -399,8 +456,8 @@
             </div>
           </div>
         </section>
-        <section class="page hidden" data-page="ordens">
-          <details id="card-nova-os" class="card form-disclosure">
+        <section class="page hidden" data-page="ordens" data-permissao="OS_CONSULTAR">
+          <details data-permissao="OS_EDITAR" id="card-nova-os" class="card form-disclosure">
             <summary>Criar orçamento / ordem de serviço</summary>
             <form id="form-os" class="grid-2">
               <label>Cliente <select name="cliente_id" id="select-cliente" required></select></label>
@@ -417,6 +474,14 @@
               <label>Defeito relatado <input type="text" name="defeito_relatado"></label>
               <label>Previsão de entrega (opcional) <input type="date" name="previsao_entrega" min="0001-01-01" max="9999-12-31"></label>
               <label>Mão de obra (R$) <input type="number" name="valor_mao_obra" min="0" step="0.01" value="0"></label>
+              <details class="comercial-ficha"><summary>Ficha técnica e recebimento</summary><div class="grid-2"><label>Responsável <select name="tecnico_id"><option value="">Sem responsável</option></select></label>
+<label>Estado de entrada <textarea name="estado_entrada" maxlength="1000"></textarea></label>
+<label>Acessórios recebidos <textarea name="acessorios" maxlength="1000"></textarea></label>
+<label>Diagnóstico <textarea name="diagnostico" maxlength="2000"></textarea></label>
+<label>Procedimentos <textarea name="procedimentos" maxlength="2000"></textarea></label>
+<label>Observações internas (privadas) <textarea name="observacoes_internas" maxlength="2000"></textarea></label>
+<label>Garantia do serviço <textarea name="garantia" maxlength="1000" placeholder="Em branco: garantia padrão da empresa na criação"></textarea></label>
+<label class="inline"><input name="compartilhar_laudo" type="checkbox"> Mostrar diagnóstico e procedimentos ao cliente</label></div></details>
               <div class="pecas-nova-os">
                 <div class="pecas-nova-cabecalho">
                   <h3>Peças do orçamento</h3>
@@ -432,7 +497,7 @@
               <div class="form-actions"><button type="submit" id="btn-salvar-nova-os">Salvar OS</button></div>
             </form>
           </details>
-          <div class="card hidden" id="card-editar-os">
+          <div data-permissao="OS_EDITAR" class="card hidden" id="card-editar-os">
             <div class="card-header"><h2 id="titulo-editar-os">Editar orçamento</h2></div>
             <form id="form-editar-os" class="grid-2">
               <label>Cliente <select name="cliente_id" id="editar-select-cliente" required></select></label>
@@ -479,9 +544,9 @@
             </div>
           </div>
         </section>
-        <section class="page hidden" data-page="clientes">
+        <section class="page hidden" data-page="clientes" data-permissao="CLIENTES_CONSULTAR">
           <div class="workspace-grid">
-            <div class="card">
+            <div class="card" data-permissao="CLIENTES_EDITAR">
               <div class="card-header"><h2 id="titulo-form-cliente">Novo cliente</h2></div>
               <form id="form-cliente">
   <label>
@@ -528,9 +593,9 @@
             </div>
           </div>
         </section>
-        <section class="page hidden" data-page="equipamentos">
+        <section class="page hidden" data-page="equipamentos" data-permissao="EQUIPAMENTOS_CONSULTAR">
           <div class="workspace-grid">
-            <div class="card">
+            <div class="card" data-permissao="EQUIPAMENTOS_EDITAR">
               <div class="card-header"><h2 id="titulo-form-equipamento">Novo equipamento</h2></div>
               <form id="form-equipamento">
                 <label>Cliente responsável <select name="cliente_id" id="equipamento-select-cliente" required></select></label>
@@ -560,7 +625,7 @@
             </div>
           </div>
         </section>
-        <section class="page hidden" data-page="estoque">
+        <section class="page hidden" data-page="estoque" data-permissao="ESTOQUE_CONSULTAR">
           <div class="metrics estoque-metrics" aria-label="Indicadores de estoque">
             <article class="metric">
               <div class="metric-top"><span>Peças cadastradas</span><span class="metric-icon" aria-hidden="true">▧</span></div>
@@ -570,7 +635,7 @@
               <div class="metric-top"><span>Unidades disponíveis</span><span class="metric-icon" aria-hidden="true">▤</span></div>
               <strong class="metric-value" id="estoque-metric-unidades">—</strong><span class="metric-sub" id="estoque-metric-alertas">—</span>
             </article>
-            <article class="metric">
+            <article class="metric" data-permissao="ESTOQUE_CADASTRAR">
               <div class="metric-top"><span>Valor a custo</span><span class="metric-icon" aria-hidden="true">R$</span></div>
               <strong class="metric-value" id="estoque-metric-custo">—</strong><span class="metric-sub">Com base no custo cadastrado</span>
             </article>
@@ -579,7 +644,7 @@
               <strong class="metric-value" id="estoque-metric-venda">—</strong><span class="metric-sub">Não representa faturamento</span>
             </article>
           </div>
-          <details class="card form-disclosure" id="card-form-estoque">
+          <details data-permissao="ESTOQUE_CADASTRAR" class="card form-disclosure" id="card-form-estoque">
             <summary id="titulo-form-estoque">Cadastrar peça</summary>
             <form id="form-estoque" class="estoque-form">
               <label>Nome da peça <input type="text" name="nome" maxlength="150" required></label>
@@ -597,20 +662,39 @@
           </details>
           <div class="card">
             <div class="card-header"><div><h2>Controle de estoque</h2><p id="total-estoque">Carregando...</p></div>
-              <button class="btn-primary" type="button" onclick="abrirCadastroEstoque()">+ Nova peça</button>
+              <button data-permissao="ESTOQUE_CADASTRAR" class="btn-primary" type="button" onclick="abrirCadastroEstoque()">+ Nova peça</button>
             </div>
             <div class="toolbar">
               <input class="search" id="busca-estoque" type="search" placeholder="Buscar por ID, peça ou código" aria-label="Buscar peça" oninput="filtrarEstoque()">
               <label class="inline"><input type="checkbox" id="chk-estoque-baixo" onchange="filtrarEstoque()">Somente estoque baixo</label>
             </div>
             <div class="table-wrap">
-              <table class="table-estoque"><thead><tr><th>ID</th><th>Peça / Código</th><th>Custo</th><th>Venda</th><th>Saldo</th><th>Mínimo</th><th>Situação</th><th>Ações</th></tr></thead>
+              <table class="table-estoque"><thead><tr><th>ID</th><th>Peça / Código</th><th data-permissao="ESTOQUE_CADASTRAR">Custo</th><th>Venda</th><th>Saldo</th><th>Mínimo</th><th>Situação</th><th>Ações</th></tr></thead>
                 <tbody id="lista-estoque"><tr><td colspan="8" class="empty">Carregando...</td></tr></tbody>
               </table>
             </div>
           </div>
         </section>
-
+        <section class="page hidden" data-page="financeiro" data-permissao="FINANCEIRO_CONSULTAR">
+          <div class="card"><h2>Recebimentos e custos</h2><p class="muted">Registros manuais de pagamentos das ordens. Não é uma conta bancária nem emissão fiscal.</p>
+          <form id="filtro-financeiro" class="grid-2"><label>Recebimentos desde <input type="date" name="inicio"></label><label>Até <input type="date" name="fim"></label><div class="form-actions"><button>Consultar</button></div></form><p id="resumo-financeiro" class="notice"></p></div>
+          <div class="card"><h2>Ordens e saldos</h2><p class="muted">Saldo de todas as ordens aprovadas, inclusive entregues e arquivadas. Resultado estimado considera apenas custos diretos conhecidos.</p><div class="table-wrap"><table class="comercial-table"><thead><tr><th>OS / cliente</th><th>Valor</th><th>Recebido</th><th>A receber</th><th>Custo direto</th><th>Resultado estimado</th><th>Ações</th></tr></thead><tbody id="financeiro-ordens"></tbody></table></div></div>
+          <div class="card"><h2>Pagamentos no período</h2><div class="table-wrap"><table><thead><tr><th>Data</th><th>OS</th><th>Valor</th><th>Forma</th><th>Situação</th><th>Ação</th></tr></thead><tbody id="financeiro-pagamentos"></tbody></table></div></div>
+        </section>
+        <section class="page hidden" data-page="equipe" data-proprietario>
+          <div class="card"><h2>Novo funcionário</h2><p class="muted">Escolha os acessos de cada funcionário. Equipe, exportação de dados e exclusões definitivas continuam exclusivas do proprietário.</p><form id="form-equipe" class="grid-2"><label>Nome <input name="nome" required maxlength="150"></label><label>E-mail <input name="email" type="email" required></label><label>Senha inicial (mínimo 10 caracteres) <input name="senha" type="password" minlength="10" maxlength="72" autocomplete="new-password" required></label><fieldset style="grid-column:1/-1"><legend>Permissões iniciais</legend><p class="muted">As consultas necessárias para cada operação são selecionadas automaticamente.</p><div class="permissoes-grid" id="permissoes-novo-funcionario"></div></fieldset><div class="form-actions"><button>Cadastrar funcionário</button></div></form></div>
+          <div class="card"><h2>Usuários da empresa</h2><div class="table-wrap"><table><thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th>Situação</th><th>Ações</th></tr></thead><tbody id="lista-equipe"></tbody></table></div></div>
+        </section>
+        <section class="page hidden" data-page="configuracoes" data-permissao="EMPRESA_CONFIGURAR">
+          <div class="card comercial-form"><h2>Dados da empresa</h2><form id="form-config-empresa" class="grid-2">
+            <label>Nome <input name="nome" maxlength="150" required></label><label>Telefone <input name="telefone" maxlength="40"></label>
+            <label>Endereço <input name="endereco" maxlength="300"></label><label>E-mail de contato <input type="email" name="email_contato"></label>
+            <label>Horário de atendimento <input name="horario_atendimento" maxlength="200"></label><label>Instruções de retirada <textarea name="instrucoes_retirada" maxlength="500"></textarea></label>
+            <label>Garantia padrão <textarea name="garantia_padrao" maxlength="1000"></textarea></label>
+            <label>Logo (PNG, JPEG ou WebP, até 250 KB) <input id="empresa-logo-arquivo" type="file" accept="image/png,image/jpeg,image/webp"><img id="empresa-logo-previa" class="comercial-logo hidden" alt="Logo da empresa"><button type="button" class="btn-secondary" onclick="removerLogoEmpresa()">Remover logo</button></label>
+            <div class="form-actions"><button id="salvar-config-empresa">Salvar configurações</button></div></form></div>
+          <div data-proprietario class="card"><h2>Assinatura e dados</h2><p id="config-assinatura"></p><p class="muted">Exporte seus registros operacionais em JSON. O arquivo contém dados pessoais: guarde-o em local seguro. Não substitui um backup do banco.</p><button type="button" onclick="exportarEmpresa()">Exportar dados da empresa</button></div>
+        </section>
       </div>
       <dialog id="dialog-detalhes-cliente">
   <div class="header-os">
@@ -682,6 +766,16 @@
       </dialog>
     </main>
   </div>
+  <dialog id="dialog-comercial"><div class="header-os"><h2 id="comercial-titulo"></h2><button type="button" class="btn-secondary" onclick="document.getElementById('dialog-comercial').close()">Fechar</button></div><div id="comercial-conteudo"></div></dialog>
+  <template id="template-ficha"><form class="grid-2 comercial-form"><label>Responsável <select name="tecnico_id"><option value="">Sem responsável</option></select></label>
+<label>Estado de entrada <textarea name="estado_entrada" maxlength="1000"></textarea></label>
+<label>Acessórios recebidos <textarea name="acessorios" maxlength="1000"></textarea></label>
+<label>Diagnóstico <textarea name="diagnostico" maxlength="2000"></textarea></label>
+<label>Procedimentos <textarea name="procedimentos" maxlength="2000"></textarea></label>
+<label>Observações internas (privadas) <textarea name="observacoes_internas" maxlength="2000"></textarea></label>
+<label>Garantia do serviço <textarea name="garantia" maxlength="1000" placeholder="Em branco: garantia padrão da empresa na criação"></textarea></label>
+<label class="inline"><input name="compartilhar_laudo" type="checkbox"> Mostrar diagnóstico e procedimentos ao cliente</label><div class="form-actions"><button>Salvar ficha</button></div></form></template>
+  <script src="/comercial-painel.js"></script>
   <script>
 function escapeHTML(valor) {
   return String(valor ?? "")
@@ -716,8 +810,11 @@ function escapeHTML(valor) {
     function sair() {
 
       cancelarEdicaoOS(true);
+      limparComercial();
       localStorage.removeItem(TOKEN_KEY);
       ultimoStatusPorId = {};
+      document.getElementById("form-login").reset();
+      document.getElementById("form-registro").reset();
       pararSincronizacao();
       limparEstadoEstoque();
       limparDadosPainel();
@@ -735,28 +832,43 @@ if (dialogCliente.open) dialogCliente.close();
 document.getElementById("conteudo-detalhes-cliente").replaceChildren();
     }
 
-    function conectarStream() {
-      if (streamEventos) {
-        streamEventos.close();
-        streamEventos = null;
-      }
+    async function conectarStream() {
+      if (streamEventos) streamEventos.abort();
       const token = getToken();
-      if (!token) return;
-
-      streamEventos = new EventSource("/eventos?token=" + encodeURIComponent(token));
-      streamEventos.onmessage = (event) => {
-        try {
-          const dados = JSON.parse(event.data);
-          if (dados.tipo === "ORCAMENTO_APROVADO" || dados.tipo === "OS_ATUALIZADA") {
-            carregarTudo(true);
+      if (!token || sessaoComercial?.acesso !== "ATIVA" || !pode("OS_CONSULTAR")) return;
+      const controller = new AbortController();
+      streamEventos = controller;
+      try {
+        const res = await fetch("/eventos", {headers:{Authorization:"Bearer "+token},signal:controller.signal,cache:"no-store"});
+        if (!res.ok || !res.body) return;
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+        while (!controller.signal.aborted) {
+          const {done,value} = await reader.read();
+          if(done) break;
+          buffer += decoder.decode(value,{stream:true});
+          if(buffer.length > 100000) throw new Error("Evento inválido.");
+          let pos;
+          while((pos=buffer.indexOf("\n\n"))!==-1){
+            const bloco=buffer.slice(0,pos);buffer=buffer.slice(pos+2);
+            for(const linha of bloco.split("\n"))if(linha.startsWith("data: ")){
+              try{
+                const dados=JSON.parse(linha.slice(6));
+                if(["ORCAMENTO_APROVADO","OS_ATUALIZADA"].includes(dados.tipo))carregarTudo(true);
+              }catch{}
+            }
           }
-        } catch {}
-      };
-      streamEventos.onerror = () => {
-        setTimeout(() => {
-          if (getToken()) conectarStream();
-        }, 2000);
-      };
+        }
+      }catch(e){if(!controller.signal.aborted)console.warn("Sincronização em tempo real indisponível.");}
+      finally{
+        if(streamEventos===controller){
+          streamEventos=null;
+          if(!controller.signal.aborted&&token===getToken()&&sessaoComercial?.acesso==="ATIVA")setTimeout(()=>{
+            if(!streamEventos&&token===getToken()&&sessaoComercial?.acesso==="ATIVA")conectarStream();
+          },5000);
+        }
+      }
     }
 
     function iniciarSincronizacao() {
@@ -764,14 +876,15 @@ document.getElementById("conteudo-detalhes-cliente").replaceChildren();
       conectarStream();
       pollingTimer = setInterval(() => {
         if (getToken() && document.visibilityState === "visible") {
+          verificarSessaoAtiva();
           carregarTudo(true);
         }
-      }, 2000);
+      }, 5000);
     }
 
     function pararSincronizacao() {
       if (streamEventos) {
-        streamEventos.close();
+        streamEventos.abort();
         streamEventos = null;
       }
       if (pollingTimer) {
@@ -786,57 +899,20 @@ document.getElementById("conteudo-detalhes-cliente").replaceChildren();
         ...(opts.headers || {}),
         ...(getToken() ? { Authorization: "Bearer " + getToken() } : {}),
       };
-      const res = await fetch(url, { ...opts, headers });
+      const token = getToken();
+      const res = await fetch(url, { ...opts, headers, cache:"no-store" });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.erro || "Erro na requisição");
+      if (!res.ok) {
+        if (token && token === getToken() && !["/auth/login","/auth/registrar"].includes(url)) {
+          if (res.status === 401) sair();
+          else if (data.codigo === "ASSINATURA_INATIVA" && sessaoComercial?.acesso === "ATIVA") bloquearAcessoComercial(data.acesso);
+        }
+        throw new Error(data.erro || "Erro na requisição");
+      }
       return data;
     }
 
-    let versaoEmpresa = 0;
-
-    async function carregarEmpresaConectada() {
-      const sessao = getToken();
-      const pedido = ++versaoEmpresa;
-      const campo = document.getElementById("nome-empresa-conectada");
-
-      campo.textContent = "";
-
-      if (!sessao) return;
-
-      campo.textContent = "Carregando...";
-
-      try {
-        const empresa = await api("/auth/empresa");
-
-        if (sessao !== getToken() || pedido !== versaoEmpresa) return;
-
-        campo.textContent = empresa.nome || "Empresa não identificada";
-      } catch (err) {
-        if (sessao === getToken() && pedido === versaoEmpresa) {
-          campo.textContent = "Empresa não identificada";
-        }
-      }
-    }
-
-    function atualizarAuth() {
-      carregarEmpresaConectada();
-      const logado = Boolean(getToken());
-      document.getElementById("box-auth").classList.toggle("hidden", logado);
-      document.getElementById("box-painel").classList.toggle("hidden", !logado);
-      document.getElementById("btn-sair").classList.toggle("hidden", !logado);
-      document.getElementById("status-sessao").textContent = logado
-        ? "Sessão ativa"
-        : "Não autenticado";
-
-      if (logado) {
-        mostrarPagina("dashboard");
-        carregarTudo();
-        iniciarSincronizacao();
-      } else {
-        mostrarAcesso("login");
-        pararSincronizacao();
-      }
-    }
+    function atualizarAuth() { return autenticarPainelComercial(); }
 
     document.getElementById("form-login").addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -845,6 +921,7 @@ document.getElementById("conteudo-detalhes-cliente").replaceChildren();
           method: "POST",
           body: JSON.stringify(Object.fromEntries(new FormData(e.target))),
         });
+        e.target.reset();
         setToken(res.token);
       } catch (err) {
         alert(err.message);
@@ -858,6 +935,7 @@ document.getElementById("conteudo-detalhes-cliente").replaceChildren();
           method: "POST",
           body: JSON.stringify(Object.fromEntries(new FormData(e.target))),
         });
+        e.target.reset();
         setToken(res.token);
       } catch (err) {
         alert(err.message);
@@ -1419,6 +1497,7 @@ document.getElementById("form-cliente")
           previsao_entrega: fd.get("previsao_entrega") || null,
           valor_mao_obra: Number(fd.get("valor_mao_obra") || 0),
           pecas: lerPecasNovaOS(),
+          ficha: lerFichaFormulario(e.target),
         };
         criandoOS = pedido;
         botao.disabled = true;
@@ -1554,6 +1633,15 @@ async function verDetalhesOS(id) {
         ${campo("Última atualização", data(os.atualizado_em))}
         ${campo("Arquivada", os.arquivada ? "Sim" : "Não")}
         ${campo("Estoque baixado", os.estoque_baixado ? "Sim" : "Não")}
+        ${campo("Versão do orçamento", os.versao_orcamento)}
+        ${campo("Responsável", os.tecnico_nome)}
+        ${campo("Estado de entrada", os.estado_entrada)}
+        ${campo("Acessórios", os.acessorios)}
+        ${campo("Diagnóstico", os.diagnostico)}
+        ${campo("Procedimentos", os.procedimentos)}
+        ${campo("Observações internas", os.observacoes_internas)}
+        ${campo("Garantia", os.garantia)}
+        ${campo("Laudo compartilhado", os.compartilhar_laudo ? "Sim" : "Não")}
       </div>
 
       <h3>Peças utilizadas</h3>
@@ -1579,10 +1667,16 @@ async function verDetalhesOS(id) {
 
       <h3>Total: ${moeda(os.valor_total)}</h3>
 
-      <a href="/os-cliente/${encodeURIComponent(os.token_publico)}"
-        target="_blank" rel="noopener noreferrer">
-        Abrir link do cliente
-      </a>
+      ${os.token_publico ? `<a data-permissao="OS_EDITAR" href="/os-cliente/${encodeURIComponent(os.token_publico)}" target="_blank" rel="noopener noreferrer">Abrir link do cliente</a>` : ""}
+      <div class="acoes-os" style="margin-top:14px">
+        ${!os.arquivada && ["ORCAMENTO","APROVADO","EM_ANDAMENTO","PRONTO"].includes(os.status) ? `<button data-permissao="OS_EDITAR" type="button" onclick="abrirFichaOS(${Number(os.id)})">Ficha técnica</button>` : ""}
+        <button type="button" class="btn-secondary" onclick="abrirHistoricoOS(${Number(os.id)})">Histórico</button>
+        <button data-permissao="OS_EDITAR" type="button" class="btn-secondary" onclick="compartilharOS(${Number(os.id)},false)">Copiar link</button>
+        <button data-permissao="OS_EDITAR" type="button" class="btn-secondary" onclick="compartilharOS(${Number(os.id)},true)">WhatsApp</button>
+        <button type="button" class="btn-secondary" onclick="imprimirComprovante(${Number(os.id)},'entrada')">Comprovante de entrada</button>
+        <button type="button" class="btn-secondary" onclick="imprimirComprovante(${Number(os.id)},'orcamento')">Orçamento</button>
+        ${os.status === "ENTREGUE" ? `<button type="button" class="btn-secondary" onclick="imprimirComprovante(${Number(os.id)},'entrega')">Termo de entrega</button>` : ""}
+      </div>
     `;
 
     const dialog = document.getElementById("dialog-detalhes-os");
@@ -1777,9 +1871,20 @@ document.getElementById("form-editar-os")
 
     async function alterarStatus(id, status) {
       try {
+        const atual = dadosPainel.ordens.find(os => Number(os.id) === Number(id));
+        if (!atual || atual.status === status) return;
+        const payload = {status};
+        if (status === "CANCELADO") {
+          const emServico = ["EM_ANDAMENTO","PRONTO"].includes(atual.status);
+          if (!confirm(emServico ? "Cancelar este serviço? As peças consumidas NÃO retornarão automaticamente ao estoque." : "Cancelar esta ordem?")) {
+            filtrarOrdens(); const campo=document.getElementById("status-os-"+id); if(campo)campo.value=atual.status; return;
+          }
+          payload.confirmar_sem_devolucao = emServico;
+        }
+        if(status === "ORCAMENTO" && !confirm("Reabrir orçamento? O link anterior será invalidado.")){document.getElementById("status-os-"+id).value=atual.status;return;}
         await api("/os/" + id + "/status", {
           method: "PATCH",
-          body: JSON.stringify({ status }),
+          body: JSON.stringify(payload),
         });
         await carregarTudo();
       } catch (err) {
@@ -1824,7 +1929,10 @@ document.getElementById("form-editar-os")
       ordens: ["Ordens de serviço", "Gerencie orçamentos, serviços e acompanhamento do cliente."],
       clientes: ["Clientes", "Cadastre e consulte seus clientes."],
       equipamentos: ["Equipamentos", "Cadastre os itens dos clientes e acompanhe seu histórico de serviços."],
-      estoque: ["Estoque", "Acompanhe peças disponíveis e níveis de estoque."]
+      estoque: ["Estoque", "Acompanhe peças disponíveis e níveis de estoque."],
+      financeiro: ["Financeiro", "Controle recebimentos e custos diretos das ordens."],
+      equipe: ["Equipe", "Gerencie os usuários e acessos da empresa."],
+      configuracoes: ["Configurações", "Personalize os dados e documentos da sua empresa."]
     };
     const formataMoeda = valor => {
       const numero = Number(valor);
@@ -1856,7 +1964,7 @@ document.getElementById("form-editar-os")
     }
 
     function mostrarPagina(nome) {
-      if (!Object.hasOwn(PAGINAS, nome)) return;
+      if (!Object.hasOwn(PAGINAS, nome) || !podePagina(nome)) return;
       document.querySelectorAll("[data-page]").forEach(el => el.classList.toggle("hidden", el.dataset.page !== nome));
       document.querySelectorAll("[data-nav]").forEach(el => {
         const ativa = el.dataset.nav === nome;
@@ -1867,6 +1975,7 @@ document.getElementById("form-editar-os")
       document.getElementById("titulo-pagina").textContent = PAGINAS[nome][0];
       document.getElementById("subtitulo-pagina").textContent = PAGINAS[nome][1];
       window.scrollTo(0, 0);
+      carregarPaginaComercial(nome);
     }
 
     function abrirNovaOS() {
@@ -2062,7 +2171,7 @@ document.getElementById("form-editar-os")
         <button class="attention-item" type="button" onclick="abrirOrdensFiltradas('ORCAMENTO')">
           <span>Orçamentos pendentes<small>Acompanhar aprovações</small></span><span class="attention-count">${contagens.ORCAMENTO} →</span>
         </button>
-        <button class="attention-item" type="button" onclick="abrirEstoqueBaixo()">
+        <button data-permissao="ESTOQUE_CONSULTAR" class="attention-item" type="button" onclick="abrirEstoqueBaixo()">
           <span>Peças com estoque baixo<small>Consultar necessidade de reposição</small></span><span class="attention-count">${baixo} →</span>
         </button>
         <button class="attention-item" type="button" onclick="abrirOrdensFiltradas('PRONTO')">
@@ -2117,21 +2226,21 @@ document.getElementById("form-editar-os")
             <td class="cell-main">${escapeHTML(os.item_descricao)}${os.equipamento_id ? `<br><small>${escapeHTML(equipamento ? rotuloEquipamento(equipamento) : "Equipamento #" + os.equipamento_id)}</small>` : ""}</td>
             <td class="num">${formataMoeda(os.valor_total)}</td>
             <td>
-              <select id="status-os-${id}" aria-label="Status da OS ${id}" class="status-select st-${statusSeguro(os.status)}" onchange="alterarStatus(${id}, this.value)">
-                ${STATUS_META.map(s => `<option value="${s.key}" ${os.status === s.key ? "selected" : ""}>${s.label}</option>`).join("")}
+              <select id="status-os-${id}" aria-label="Status da OS ${id}" class="status-select st-${statusSeguro(os.status)}" onchange="alterarStatus(${id}, this.value)" ${transicoesComerciais(os).length ? "" : "disabled"}>
+                ${STATUS_META.filter(s => s.key === os.status || transicoesComerciais(os).includes(s.key)).map(s => `<option value="${s.key}" ${os.status === s.key ? "selected" : ""}>${s.label}</option>`).join("")}
               </select>
             </td>
             <td class="prazo-cell"><span class="num">${formatarPrevisao(os.previsao_entrega)}</span>
               ${os.atrasada || os.vence_hoje ? "<br>" + badgePrazo(os) : ""}
-              ${podeEditarPrevisao(os) ? `<button type="button" class="btn-text" aria-label="Alterar previsão da OS ${id}" onclick="abrirPrevisaoOS(${id})">${os.previsao_entrega ? "Alterar" : "Definir prazo"}</button>` : ""}
+              ${podeEditarPrevisao(os) ? `<button data-permissao="OS_EDITAR" type="button" class="btn-text" aria-label="Alterar previsão da OS ${id}" onclick="abrirPrevisaoOS(${id})">${os.previsao_entrega ? "Alterar" : "Definir prazo"}</button>` : ""}
             </td>
-            <td><a href="/os-cliente/${encodeURIComponent(os.token_publico)}" target="_blank" rel="noopener noreferrer">Abrir link ↗</a></td>
+            <td>${os.token_publico ? `<a data-permissao="OS_EDITAR" href="/os-cliente/${encodeURIComponent(os.token_publico)}" target="_blank" rel="noopener noreferrer">Abrir link ↗</a>` : "—"}</td>
             <td><div class="acoes-os">
               <button type="button" class="btn-secondary" onclick="verDetalhesOS(${id})">Detalhes</button>
               ${os.status === "ORCAMENTO" && !os.arquivada && os.estoque_baixado === 0
-                ? `<button type="button" onclick="editarOs(${id})">Editar</button>` : ""}
-              <button type="button" class="btn-arquivar" onclick="alternarArquivar(${id}, ${proximoArquivar})">${textoArquivar}</button>
-              <button type="button" class="btn-excluir" onclick="excluirOs(${id})">Excluir</button>
+                ? `<button data-permissao="OS_EDITAR" type="button" onclick="editarOs(${id})">Editar</button>` : ""}
+              <button data-permissao="OS_GERENCIAR" type="button" class="btn-arquivar" onclick="alternarArquivar(${id}, ${proximoArquivar})">${textoArquivar}</button>
+              ${os.status === "ORCAMENTO" && !os.estoque_baixado ? `<button data-proprietario type="button" class="btn-excluir" onclick="excluirOs(${id})">Excluir</button>` : ""}
             </div></td>
           </tr>`;
       }).join("") || '<tr><td colspan="8" class="empty">Nenhuma ordem encontrada.</td></tr>');
@@ -2146,9 +2255,9 @@ document.getElementById("form-editar-os")
       if (!sessao) return;
       const pedido = ++versaoDetalhesCliente;
       try {
-        const [{ cliente, ordens }, equipamentos] = await Promise.all([
+        const [{ cliente, ordens, historico_permitido }, equipamentos] = await Promise.all([
           api("/clientes/" + id),
-          api("/equipamentos?cliente_id=" + Number(id))
+          pode("EQUIPAMENTOS_CONSULTAR") ? api("/equipamentos?cliente_id=" + Number(id)) : Promise.resolve([])
         ]);
         if (sessao !== getToken() || pedido !== versaoDetalhesCliente) return;
         document.getElementById("conteudo-detalhes-cliente").innerHTML = `
@@ -2157,12 +2266,12 @@ document.getElementById("form-editar-os")
             ${campoDetalhe("Nome", cliente.nome)}
             ${campoDetalhe("Telefone", cliente.telefone)}
             ${campoDetalhe("CPF / CNPJ", cliente.documento)}
-            ${campoDetalhe("Ordens de serviço", ordens.length)}
-            ${campoDetalhe("Equipamentos", equipamentos.length)}
+            ${campoDetalhe("Ordens de serviço", historico_permitido ? ordens.length : "Sem acesso")}
+            ${campoDetalhe("Equipamentos", pode("EQUIPAMENTOS_CONSULTAR") ? equipamentos.length : "Sem acesso")}
           </div>
-          <section class="details-section">
+          <section class="details-section" data-permissao="EQUIPAMENTOS_CONSULTAR">
             <div class="card-header"><h3>Equipamentos do cliente</h3>
-              <button class="btn-primary" type="button" onclick="abrirEquipamentosDoCliente(${Number(cliente.id)})">Gerenciar equipamentos</button></div>
+              <button data-permissao="EQUIPAMENTOS_EDITAR" class="btn-primary" type="button" onclick="abrirEquipamentosDoCliente(${Number(cliente.id)})">Gerenciar equipamentos</button></div>
             <div class="table-wrap"><table><thead><tr><th>ID</th><th>Equipamento</th><th>Identificador</th><th>Ação</th></tr></thead>
               <tbody>${equipamentos.map(e => `
                 <tr><td class="cell-id">#${escapeHTML(e.id)}</td>
@@ -2172,7 +2281,7 @@ document.getElementById("form-editar-os")
                 `).join("") || '<tr><td colspan="4" class="empty">Nenhum equipamento cadastrado.</td></tr>'}</tbody>
             </table></div>
           </section>
-          <section class="details-section"><h3>Histórico de atendimentos</h3>${tabelaHistorico(ordens)}</section>`;
+          <section class="details-section" data-permissao="OS_CONSULTAR"><h3>Histórico de atendimentos</h3>${tabelaHistorico(ordens)}</section>`;
 
         const dialog = document.getElementById("dialog-detalhes-cliente");
         if (!dialog.open) dialog.showModal();
@@ -2238,13 +2347,13 @@ async function excluirCliente(id) {
       Detalhes
     </button>
 
-    <button type="button"
+    <button data-permissao="CLIENTES_EDITAR" type="button"
       onclick="editarCliente(${Number(c.id)})">
       Editar
     </button>
 
     <button type="button" class="btn-excluir"
-      onclick="excluirCliente(${Number(c.id)})">
+      data-proprietario onclick="excluirCliente(${Number(c.id)})">
       Excluir
     </button>
   </div>
@@ -2275,8 +2384,8 @@ async function excluirCliente(id) {
           <td>${escapeHTML(e.identificador || "—")}</td>
           <td><div class="acoes-os">
             <button type="button" class="btn-secondary" onclick="verDetalhesEquipamento(${Number(e.id)})">Detalhes</button>
-            <button type="button" onclick="editarEquipamento(${Number(e.id)})">Editar</button>
-            <button type="button" class="btn-excluir" onclick="excluirEquipamento(${Number(e.id)})">Excluir</button>
+            <button data-permissao="EQUIPAMENTOS_EDITAR" type="button" onclick="editarEquipamento(${Number(e.id)})">Editar</button>
+            <button type="button" class="btn-excluir" data-proprietario onclick="excluirEquipamento(${Number(e.id)})">Excluir</button>
           </div></td>
         </tr>`).join("") || '<tr><td colspan="5" class="empty">Nenhum equipamento encontrado.</td></tr>');
     }
@@ -2390,7 +2499,7 @@ async function excluirCliente(id) {
       if (!sessao) return;
       const pedido = ++versaoDetalhesEquipamento;
       try {
-        const { equipamento, ordens } = await api("/equipamentos/" + id);
+        const { equipamento, ordens, historico_permitido } = await api("/equipamentos/" + id);
         if (sessao !== getToken() || pedido !== versaoDetalhesEquipamento) return;
         document.getElementById("titulo-detalhes-equipamento").textContent = "Equipamento #" + equipamento.id;
         document.getElementById("conteudo-detalhes-equipamento").innerHTML = `
@@ -2400,10 +2509,10 @@ async function excluirCliente(id) {
             ${campoDetalhe("Marca", equipamento.marca)}
             ${campoDetalhe("Modelo", equipamento.modelo)}
             ${campoDetalhe("Identificador", equipamento.identificador)}
-            ${campoDetalhe("Ordens de serviço", ordens.length)}
+            ${campoDetalhe("Ordens de serviço", historico_permitido ? ordens.length : "Sem acesso")}
             <div style="grid-column:1/-1">${campoDetalhe("Observações", equipamento.observacoes)}</div>
           </div>
-          <section class="details-section"><h3>Histórico de serviços do equipamento</h3>${tabelaHistorico(ordens)}</section>`;
+          <section class="details-section" data-permissao="OS_CONSULTAR"><h3>Histórico de serviços do equipamento</h3>${tabelaHistorico(ordens)}</section>`;
         const clienteDialog = document.getElementById("dialog-detalhes-cliente");
         if (clienteDialog.open) clienteDialog.close();
         const dialog = document.getElementById("dialog-detalhes-equipamento");
@@ -2435,16 +2544,16 @@ async function excluirCliente(id) {
         <tr>
           <td class="cell-id">#${escapeHTML(i.id)}</td>
           <td class="cell-main">${escapeHTML(i.nome)}${i.codigo ? `<br><small>${escapeHTML(i.codigo)}</small>` : ""}</td>
-          <td class="num">${formataMoeda(i.preco_custo ?? 0)}</td>
+          <td data-permissao="ESTOQUE_CADASTRAR" class="num">${i.preco_custo==null?"—":formataMoeda(i.preco_custo)}</td>
           <td class="num">${formataMoeda(i.preco_venda)}</td>
           <td class="num">${escapeHTML(i.quantidade)}</td>
           <td class="num">${escapeHTML(i.estoque_minimo)}</td>
           <td><span class="badge ${i.alerta_baixo ? "stock-alert" : "stock-ok"}">${Number(i.quantidade) === 0 ? "Sem estoque" : i.alerta_baixo ? "Estoque baixo" : "OK"}</span></td>
           <td><div class="acoes-os">
-            <button type="button" class="btn-secondary" onclick="editarPecaEstoque(${Number(i.id)})">Editar</button>
-            <button type="button" onclick="abrirMovimentacaoEstoque(${Number(i.id)})">Movimentar</button>
+            <button data-permissao="ESTOQUE_CADASTRAR" type="button" class="btn-secondary" onclick="editarPecaEstoque(${Number(i.id)})">Editar</button>
+            <button data-permissao="ESTOQUE_MOVIMENTAR" type="button" onclick="abrirMovimentacaoEstoque(${Number(i.id)})">Movimentar</button>
             <button type="button" class="btn-secondary" onclick="abrirHistoricoEstoque(${Number(i.id)})">Histórico</button>
-            <button type="button" class="btn-excluir" onclick="excluirPecaEstoque(${Number(i.id)})">Excluir</button>
+            <button data-proprietario type="button" class="btn-excluir" onclick="excluirPecaEstoque(${Number(i.id)})">Excluir</button>
           </div></td>
         </tr>
       `).join("") || '<tr><td colspan="8" class="empty">Nenhuma peça encontrada.</td></tr>');
@@ -2456,10 +2565,12 @@ async function excluirCliente(id) {
       filtrarOrdens(novasAprovacoes);
       filtrarClientes();
       filtrarEquipamentos();
-      renderizarMetricasEstoque();
-      filtrarEstoque();
-      atualizarSaldoEdicaoEstoque();
-      atualizarPreviaMovimentoEstoque();
+      if(pode("ESTOQUE_CONSULTAR") || !sessaoComercial) {
+        renderizarMetricasEstoque();
+        filtrarEstoque();
+        atualizarSaldoEdicaoEstoque();
+        atualizarPreviaMovimentoEstoque();
+      }
       // Histórico é carregado sob demanda; não interfere no polling das ordens.
     }
 
@@ -2497,15 +2608,18 @@ async function excluirCliente(id) {
 
     async function carregarTudo(silencioso = false) {
       const sessao = getToken();
-      if (!sessao) return;
+      if (!sessao || sessaoComercial?.acesso !== "ATIVA") return;
       const selecaoAtiva = () => document.activeElement?.matches("select");
       if (silencioso && selecaoAtiva()) return;
       const pedido = ++requisicaoPainel;
       try {
         const [clientes, estoque, todasOrdens, equipamentos] = await Promise.all([
-          api("/clientes"), api("/estoque"), api("/os?arquivadas=1"), api("/equipamentos")
+          pode("CLIENTES_CONSULTAR") ? api("/clientes") : Promise.resolve([]),
+          pode("ESTOQUE_CONSULTAR") ? api("/estoque") : Promise.resolve([]),
+          pode("OS_CONSULTAR") ? api("/os?arquivadas=1") : Promise.resolve([]),
+          pode("EQUIPAMENTOS_CONSULTAR") ? api("/equipamentos") : Promise.resolve([])
         ]);
-        if (sessao !== getToken() || pedido < ultimaAplicada || (silencioso && selecaoAtiva())) return;
+        if (sessao !== getToken() || sessaoComercial?.acesso !== "ATIVA" || pedido < ultimaAplicada || (silencioso && selecaoAtiva())) return;
         if (![clientes, estoque, todasOrdens, equipamentos].every(Array.isArray)) throw new Error("Não foi possível carregar os dados.");
         ultimaAplicada = pedido;
         const novasAprovacoes = new Set();

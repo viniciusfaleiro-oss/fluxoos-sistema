@@ -110,13 +110,13 @@
         <header>
           <p id="numero-os" class="eyebrow"></p>
           <h1 id="servico"></h1>
-          <p id="empresa" class="empresa"></p>
+          <img id="logo-empresa" alt="Logo da empresa" hidden style="max-width:140px;max-height:80px;object-fit:contain"><p id="empresa" class="empresa"></p>
           <div id="status" class="status" role="status"><span class="status-dot" aria-hidden="true"></span><span id="status-label"></span></div>
           <p id="status-texto" class="status-text"></p>
         </header>
         <dl class="resumo">
           <div class="linha linha-total"><dt>Peças e serviço</dt><dd id="total"></dd></div>
-          <div class="linha"><dt>Orçamento</dt><dd><span id="status-orcamento" class="tag"></span></dd></div>
+          <div class="linha"><dt>Versão</dt><dd id="versao-orcamento"></dd></div><div class="linha"><dt>Orçamento</dt><dd><span id="status-orcamento" class="tag"></span></dd></div>
           <div class="linha" id="linha-previsao" hidden><dt>Previsão de entrega</dt><dd id="previsao"></dd></div>
         </dl>
         <section class="section" aria-labelledby="titulo-etapas">
@@ -130,7 +130,7 @@
             <div class="linha" id="linha-identificador" hidden><dt>Identificação</dt><dd id="identificador"></dd></div>
             <div class="linha" id="linha-relato" hidden><dt>Defeito relatado</dt><dd id="relato"></dd></div>
           </dl>
-          <div id="pecas" class="pecas-list"></div>
+          <dl><div class="linha" id="linha-diagnostico" hidden><dt>Diagnóstico</dt><dd id="diagnostico"></dd></div><div class="linha" id="linha-procedimentos" hidden><dt>Procedimentos</dt><dd id="procedimentos"></dd></div><div class="linha" id="linha-garantia" hidden><dt>Garantia</dt><dd id="garantia"></dd></div></dl><div id="pecas" class="pecas-list"></div>
           <div class="linha"><span>Mão de obra</span><strong id="mao-obra"></strong></div>
           <div class="linha"><span>Total</span><strong id="total-detalhes"></strong></div>
         </details>
@@ -142,7 +142,7 @@
         </section>
         <p id="feedback" class="notice" role="status" hidden></p>
         <div class="contact" id="contato" hidden><span>Contato da empresa</span><a id="telefone"></a></div>
-        <div class="refresh"><span id="ultima-atualizacao">Consultado agora</span><button id="btn-atualizar" type="button" class="btn-secondary">Atualizar</button></div>
+        <dl><div class="linha" id="linha-endereco" hidden><dt>Endereço</dt><dd id="endereco"></dd></div><div class="linha" id="linha-horario" hidden><dt>Horário</dt><dd id="horario"></dd></div><div class="linha" id="linha-retirada" hidden><dt>Retirada</dt><dd id="retirada"></dd></div></dl><div class="refresh"><span id="ultima-atualizacao">Consultado agora</span><button id="btn-atualizar" type="button" class="btn-secondary">Atualizar</button></div>
       </div>
     </article>
     <footer class="footer">Acompanhamento pelo WorkFlow</footer>
@@ -278,20 +278,29 @@
       }
       dadosAtualizados = true;
       const meta = STATUS[dados.status] || { label: "Status indisponível", tom: "neutro", resumo: "Indisponível", descricao: "Consulte a empresa responsável." };
-      const arquivado = dados.status === "ORCAMENTO" && dados.permite_resposta === false;
+      const arquivado = dados.status === "ORCAMENTO" && dados.motivo_resposta === "ARQUIVADA";
+      const indisponivel = dados.status === "ORCAMENTO" && dados.motivo_resposta === "INDISPONIVEL";
+      const logo = $("logo-empresa");
+      logo.hidden = !dados.tem_logo;
+      if (dados.tem_logo && !logo.getAttribute("src")) logo.src = endpoint+"/logo";
+      if (!dados.tem_logo) logo.removeAttribute("src");
+      texto("versao-orcamento", dados.versao_orcamento || 1);
+      for (const [id,valor] of [["diagnostico",dados.diagnostico],["procedimentos",dados.procedimentos],["garantia",dados.garantia],["endereco",dados.empresa_endereco],["horario",dados.horario_atendimento],["retirada",["PRONTO","ENTREGUE"].includes(dados.status)?dados.instrucoes_retirada:null]]) {
+        texto(id,valor); $("linha-"+id).hidden = !valor;
+      }
       texto("numero-os", "Ordem de serviço #" + dados.id);
       texto("servico", dados.item_descricao || "Atendimento");
       texto("empresa", dados.empresa_nome || "");
-      texto("status-label", arquivado ? "Orçamento arquivado" : meta.label);
-      $("status").dataset.tom = arquivado ? "neutro" : meta.tom;
-      texto("status-texto", arquivado ? "Este orçamento não recebe mais respostas. Consulte a empresa." : meta.descricao);
-      texto("status-orcamento", arquivado ? "Arquivado" : meta.resumo);
-      $("status-orcamento").dataset.tom = arquivado ? "neutro" : meta.tom;
+      texto("status-label", arquivado ? "Orçamento arquivado" : indisponivel ? "Orçamento indisponível" : meta.label);
+      $("status").dataset.tom = arquivado || indisponivel ? "neutro" : meta.tom;
+      texto("status-texto", arquivado || indisponivel ? "Este orçamento não recebe respostas neste momento. Consulte a empresa." : meta.descricao);
+      texto("status-orcamento", arquivado ? "Arquivado" : indisponivel ? "Indisponível" : meta.resumo);
+      $("status-orcamento").dataset.tom = arquivado || indisponivel ? "neutro" : meta.tom;
       texto("total", moeda(dados.valor_total));
       const prazo = dataPrazo(dados.previsao_entrega);
       $("linha-previsao").hidden = !prazo || !["ORCAMENTO","APROVADO","EM_ANDAMENTO","PRONTO"].includes(dados.status);
       texto("previsao", prazo);
-      if (!anterior || anterior.status !== dados.status || anterior.permite_resposta !== dados.permite_resposta) renderEtapas(dados.status, arquivado);
+      if (!anterior || anterior.status !== dados.status || anterior.permite_resposta !== dados.permite_resposta || anterior.motivo_resposta !== dados.motivo_resposta) renderEtapas(dados.status, arquivado);
       texto("cliente", dados.cliente_nome || "Não informado");
       texto("identificador", dados.identificador);
       $("linha-identificador").hidden = !dados.identificador;
