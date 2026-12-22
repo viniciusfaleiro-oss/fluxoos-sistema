@@ -1,0 +1,101 @@
+{
+  "publicado": false,
+  "versao": "1.0",
+  "vigencia": "",
+  "responsavel": "",
+  "documento": "",
+  "endereco": "",
+  "email": "useworkflow.saas@gmail.com",
+  "termos": [
+    [
+      "1. Identificação e objeto",
+      "WorkFlow é uma plataforma de gestão de serviços destinada a empresas. Permite gerenciar clientes, equipamentos, orçamentos, ordens de serviço, estoque, movimentações, equipe, registros financeiros e o acompanhamento de atendimentos. O responsável jurídico e seus dados de identificação constam no cabeçalho deste documento."
+    ],
+    [
+      "2. Cadastro e acesso",
+      "O responsável que cria a conta declara ter poderes para representar a empresa contratante. Cada usuário deve utilizar credenciais próprias, manter seus dados atualizados e preservar o sigilo da senha. O proprietário administra os acessos da equipe e deve revogar permissões quando não forem mais necessárias. Funcionários aceitam as regras de utilização em nome próprio, sem assumir a contratação da assinatura."
+    ],
+    [
+      "3. Assinatura e contratação",
+      "O WorkFlow oferece um único sistema com duas periodicidades de contratação: mensal, por R$ 149,99, ou anual, por R$ 1.499,99. A contratação depende de confirmação das condições e do pagamento ou de autorização expressa para teste. Nesta fase, pagamentos e períodos de acesso são confirmados manualmente. O cadastro não cria uma cobrança automática. A integração com Asaas será comunicada antes de ser utilizada. Preço, período, renovação, condições de pagamento e eventuais encargos devem ser informados previamente; reajustes não alteram retroativamente períodos já contratados."
+    ],
+    [
+      "4. Prazo, suspensão e cancelamento",
+      "A assinatura dá acesso durante o período contratado. O responsável pode solicitar cancelamento e informações sobre renovação ou reembolso pelo canal indicado. O vencimento sem renovação pode suspender o uso, com comunicação das condições aplicáveis e possibilidade de regularização. Suspensão não equivale à exclusão imediata dos registros. As condições específicas de aviso, reembolso e acesso pós-encerramento precisam ser definidas na oferta e nestes termos antes da contratação comercial. Ficam preservados os direitos previstos na legislação aplicável, inclusive o direito de arrependimento quando cabível."
+    ],
+    [
+      "5. Utilização adequada",
+      "Não é permitido utilizar a plataforma para atos ilícitos, fraude, violação de direitos de terceiros, distribuição de conteúdo malicioso, acesso indevido a contas ou tentativa de contornar controles de segurança. A empresa deve cadastrar apenas dados necessários ao atendimento e orientar sua equipe. A plataforma pode adotar medidas proporcionais de proteção em caso de risco, abuso ou ordem legal, com comunicação quando possível."
+    ],
+    [
+      "6. Ordens de serviço, estoque e financeiro",
+      "A empresa contratante é responsável pelos preços, informações técnicas, diagnósticos, garantias, lançamentos financeiros e execução dos serviços oferecidos aos próprios clientes. O WorkFlow fornece recursos de organização, registro e acompanhamento, não presta os serviços das empresas nem realiza a cobrança de seus clientes. Recibos e registros do sistema não substituem documentos fiscais e obrigações contábeis quando exigidos."
+    ],
+    [
+      "7. Dados e propriedade intelectual",
+      "Os dados operacionais inseridos pela empresa permanecem sob sua responsabilidade e os direitos sobre esses dados não são transferidos ao WorkFlow. A empresa autoriza o tratamento necessário à execução da plataforma, conforme a política de privacidade e as instruções legítimas de tratamento. O software e a identidade visual têm seus direitos preservados; a assinatura concede acesso de uso durante o período autorizado, sem transferência da titularidade do software."
+    ],
+    [
+      "8. Disponibilidade e suporte",
+      "O serviço depende de infraestrutura de terceiros e de conexão à internet. Podem ocorrer manutenção, atrasos, interrupções ou falhas. O suporte pode ser solicitado pelo e-mail informado neste documento. Não se promete disponibilidade integral, tempo fixo de resposta nem recuperação garantida de todos os dados. A operação e a manutenção devem adotar medidas razoáveis de prevenção e correção; permanecem aplicáveis as responsabilidades e garantias legais."
+    ],
+    [
+      "9. Encerramento e exportação",
+      "Enquanto a conta estiver ativa, o proprietário pode exportar os registros disponíveis na plataforma. Após suspensão ou encerramento, a empresa poderá solicitar orientação para exportação e exercício de direitos relacionados a seus dados pelo canal indicado. O prazo de retenção operacional, a janela de exportação e o procedimento de eliminação, inclusive em backups, serão definidos antes da publicação definitiva, respeitadas as obrigações legais e a política de privacidade."
+    ],
+    [
+      "10. Alterações e legislação aplicável",
+      "Alterações materiais das condições serão comunicadas e apresentadas para novo aceite quando necessário, sem retirar direitos já adquiridos. Aplicam-se as leis brasileiras, preservados os direitos e a competência legalmente assegurados às partes. Dúvidas, solicitações e reclamações podem ser encaminhadas ao e-mail de atendimento."
+    ]
+  ],
+  "privacidade": [
+    [
+      "1. Abrangência e papéis",
+      "Esta política descreve o tratamento de dados no site comercial, no painel e no portal de acompanhamento do WorkFlow. O responsável pela plataforma é controlador dos dados tratados para administrar contas, relacionamento comercial, segurança e cumprimento de obrigações próprias. Em regra, atua como operador dos dados de clientes e equipamentos cadastrados pelas empresas, conforme suas instruções; cada empresa define as finalidades e responde como controladora desses dados. A classificação depende da atividade efetivamente realizada."
+    ],
+    [
+      "2. Dados tratados",
+      "Podem ser tratados nome, e-mail, telefone, identificação da empresa, perfil e permissões de usuário, credenciais protegidas por hash, registros de sessões e operações, assinatura e contatos comerciais. As empresas podem cadastrar nome, telefone e documento de clientes; dados de equipamentos, identificadores, ordens, diagnósticos, garantias, peças e registros de pagamentos. O portal pode registrar a aprovação ou recusa de orçamentos. Dados de navegação, endereço IP e informações técnicas podem ser gerados pela infraestrutura. Não devem ser inseridos dados sensíveis ou de menores sem necessidade e fundamento legal, nem senhas de clientes ou dados completos de cartões."
+    ],
+    [
+      "3. Finalidades e bases legais",
+      "Os dados de conta são utilizados para cadastrar empresas, autenticar usuários, prestar o serviço e executar a contratação ou procedimentos solicitados antes dela. Contatos comerciais são usados para responder a solicitações de demonstração e contratação. Segurança, prevenção de fraude e manutenção podem utilizar legítimo interesse quando cabível e devidamente avaliado. Dados também podem ser tratados para cumprir obrigações legais e exercer direitos. Os dados sujeitos às instruções das empresas são tratados para operacionalizar suas atividades segundo as bases legais definidas por elas. Ciência desta política não constitui consentimento genérico para todos os tratamentos; consentimento será solicitado separadamente quando necessário."
+    ],
+    [
+      "4. Infraestrutura e compartilhamento",
+      "A plataforma utiliza Vercel para o site, Render para a aplicação e Supabase/PostgreSQL para o banco de dados. Informações do formulário comercial são incluídas na mensagem que o próprio visitante envia pelo WhatsApp, sujeito também aos termos do serviço. Prestadores técnicos podem tratar os dados necessários às suas funções e obrigações. A integração Asaas para pagamentos de assinaturas ainda não está ativa. Se implantada, o fluxo de dados e a política deverão ser atualizados antes do uso. Dados poderão ser fornecidos mediante obrigação legal ou solicitação válida de autoridade competente."
+    ],
+    [
+      "5. Transferências internacionais",
+      "Serviços de infraestrutura podem armazenar ou acessar dados em outros países. Antes da publicação definitiva, as regiões utilizadas, os contratos dos prestadores e os mecanismos de transferência internacional aplicáveis deverão ser confirmados e descritos. O tratamento internacional deve observar a LGPD e a regulamentação da ANPD."
+    ],
+    [
+      "6. Sessão e armazenamento no navegador",
+      "O painel utiliza armazenamento local do navegador para manter o token de autenticação. Esse armazenamento é necessário à sessão e é removido pelo comando Sair. O usuário deve evitar manter a sessão aberta em dispositivos compartilhados. O site comercial encaminha solicitações ao WhatsApp. Antes da publicação definitiva, serão conferidos os registros e tecnologias de terceiros, inclusive eventuais cookies e métricas; ferramentas não essenciais que dependam de consentimento exigirão controle próprio."
+    ],
+    [
+      "7. Segurança e portal do cliente",
+      "A plataforma utiliza autenticação, senhas com hash, acesso por perfil e empresa e comunicação HTTPS. O portal utiliza links individuais que podem permitir a quem os possui consultar dados do atendimento e responder ao orçamento. A empresa deve compartilhar os links somente com o destinatário correto; o cliente deve mantê-los reservados. Nenhuma medida elimina todos os riscos. Incidentes devem ser tratados de acordo com a legislação aplicável e comunicados aos responsáveis, quando exigido."
+    ],
+    [
+      "8. Retenção e descarte",
+      "Os dados são mantidos conforme a necessidade das finalidades, a duração do contrato e as obrigações legais e de defesa de direitos. A suspensão de acesso não apaga automaticamente os registros. A política definitiva deverá informar prazos ou critérios concretos de retenção, procedimento de exclusão, janela de exportação e descarte de backups. Registros de aceite serão preservados enquanto necessários à comprovação das relações e ao cumprimento de obrigações. Não se promete exclusão imediata de cópias ou registros sujeitos à guarda obrigatória."
+    ],
+    [
+      "9. Direitos dos titulares",
+      "Conforme a LGPD, o titular pode solicitar confirmação de tratamento, acesso, correção, informações sobre compartilhamento, anonimização, bloqueio ou eliminação de dados nas hipóteses previstas, portabilidade quando aplicável, revisão de decisões automatizadas quando cabível, oposição em situações previstas e revogação de consentimento quando esta for a base utilizada. Solicitações serão analisadas conforme os prazos legais, a identificação necessária e os direitos de terceiros. Para dados de atendimento, procure a empresa responsável pelo serviço; o WorkFlow auxiliará no encaminhamento conforme seu papel. Também é possível peticionar à ANPD nos casos previstos."
+    ],
+    [
+      "10. Contato e alterações",
+      "Solicitações de privacidade, dúvidas ou relatos de incidentes devem ser enviados a useworkflow.saas@gmail.com. Não envie senhas, tokens, dados de cartões ou documentos completos por e-mail sem orientação segura. A versão e a vigência serão indicadas neste documento; mudanças relevantes serão comunicadas aos usuários."
+    ]
+  ],
+  "pendencias": [
+    "Identificação jurídica e vigência",
+    "Regras de renovação, cancelamento, reembolso e aviso de suspensão",
+    "Retenção, exportação pós-encerramento, descarte e backups",
+    "Regiões, contratos e mecanismos de transferência internacional",
+    "Inventário de cookies, registros e tecnologias de terceiros",
+    "Revisão jurídica e operacional do texto definitivo"
+  ]
+}

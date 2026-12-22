@@ -3,6 +3,7 @@
 const crypto = require("crypto");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
+const { legal: legalPadrao } = require("./legal");
 
 const MAX_CENTAVOS = 999999999999;
 const DATA_HOJE = "(CURRENT_TIMESTAMP AT TIME ZONE 'America/Sao_Paulo')::date";
@@ -170,8 +171,9 @@ async function totalRecebido(tx, empresaId, osId) {
   return Number(r.total);
 }
 
-function instalarComercial({app, getDb, segredo, loginLimiter, registroLimiter, notificarEmpresa, encerrarStreams}) {
+function instalarComercial({app, getDb, segredo, loginLimiter, registroLimiter, notificarEmpresa, encerrarStreams, legal = legalPadrao}) {
   const db = () => getDb();
+  legal.instalarRotas(app);
   const wrap = fn => async (req,res) => {
     try { await fn(req,res); }
     catch(e) {
@@ -198,12 +200,14 @@ function instalarComercial({app, getDb, segredo, loginLimiter, registroLimiter, 
     if(u.papel==="PROPRIETARIO")u.permissoes=[...PERMISSOES];
     else if(!Array.isArray(u.permissoes))u.permissoes=[];
     else u.permissoes=u.permissoes.filter(p=>PERMISSOES.includes(p));
+    u.legal = {...legal.info,...await legal.situacao(db(),u)};
     return u;
   }
   function middleware(exigirAcesso) {
     return async (req,res,next) => {
       try {
         const u=await sessaoEmpresa(bearer(req));
+        if(exigirAcesso && (u.legal.pendente || u.legal.empresa_pendente)) return res.status(403).json({erro:"Documentos legais pendentes. Entre novamente para verificar.",codigo:"ACEITE_PENDENTE"});
         if(exigirAcesso && u.acesso!=="ATIVA") return res.status(403).json({erro:"A assinatura desta empresa não está ativa.",codigo:"ASSINATURA_INATIVA",acesso:u.acesso});
         req.usuario=u;
         next();
@@ -221,6 +225,7 @@ function instalarComercial({app, getDb, segredo, loginLimiter, registroLimiter, 
 
   app.post("/auth/registrar",registroLimiter,wrap(async(req,res)=>{
     const b=req.body||{};
+    legal.validar(b);
     const nome=texto(b.nome_empresa,150,"Nome da empresa",true);
     const tel=texto(b.telefone_empresa,40,"Telefone");
     const usuario=texto(b.nome_usuario,150,"Nome do responsável",true);
@@ -231,7 +236,9 @@ function instalarComercial({app, getDb, segredo, loginLimiter, registroLimiter, 
       const id=emp.lastID;
       await tx.run("INSERT INTO assinaturas(empresa_id) VALUES (?) RETURNING empresa_id",[id]);
       const criado=await tx.run("INSERT INTO usuarios(empresa_id,nome,email,senha_hash,papel) VALUES (?,?,?,?,?)",[id,usuario,em,hash,"PROPRIETARIO"]);
-      return {id:criado.lastID,empresa_id:id,versao_sessao:1};
+      const novo={id:criado.lastID,empresa_id:id,papel:"PROPRIETARIO",versao_sessao:1};
+      await legal.registrar(tx,novo);
+      return novo;
     });
     res.status(201).json({token:criarTokenUsuario(u),mensagem:"Cadastro realizado. Aguardando liberação da assinatura.",acesso:"PENDENTE"});
   }));
@@ -245,9 +252,19 @@ function instalarComercial({app, getDb, segredo, loginLimiter, registroLimiter, 
     res.json({token:criarTokenUsuario(u),usuario:{id:u.id,nome:u.nome,empresa_id:u.empresa_id,papel:u.papel}});
   }));
   app.get("/auth/sessao",autenticarConta,wrap(async(req,res)=>{
-    const {id,empresa_id,nome,email,papel,empresa_nome,acesso,plano,acesso_ate,permissoes}=req.usuario;
+    const {id,empresa_id,nome,email,papel,empresa_nome,acesso,plano,acesso_ate,permissoes,legal:documentos}=req.usuario;
     res.set("Cache-Control","no-store");
-    res.json({id,empresa_id,nome,email,papel,empresa_nome,acesso,plano,acesso_ate,permissoes});
+    res.json({id,empresa_id,nome,email,papel,empresa_nome,acesso,plano,acesso_ate,permissoes,legal:documentos});
+  }));
+  app.post("/auth/documentos/aceitar",autenticarConta,wrap(async(req,res)=>{
+    if(!legal.info.publicado)erro(409,"Os documentos ainda estão em revisão.");
+    legal.validar(req.body);
+    await db().transacao(async tx=>{
+      const u=await tx.get("SELECT id,empresa_id,papel,versao_sessao FROM usuarios WHERE empresa_id=? AND id=? AND ativo=true FOR SHARE",[req.usuario.empresa_id,req.usuario.id]);
+      if(!u || u.versao_sessao!==req.usuario.versao_sessao)erro(401,"Sessão encerrada.");
+      await legal.registrar(tx,u);
+    });
+    res.json({mensagem:"Aceite registrado."});
   }));
   app.post("/auth/alterar-senha",autenticarConta,loginLimiter,wrap(async(req,res)=>{
     const atual=req.body?.senha_atual;

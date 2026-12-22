@@ -69,7 +69,7 @@ app.get("/eventos", async (req, res) => {
   if (typeof token !== "string") return res.status(401).end();
   let u;
   try { u = await sessaoEmpresa(token); } catch { return res.status(401).end(); }
-  if (u.acesso !== "ATIVA" || !temPermissao(u,"OS_CONSULTAR")) return res.status(403).end();
+  if (u.legal.pendente || u.legal.empresa_pendente || u.acesso !== "ATIVA" || !temPermissao(u,"OS_CONSULTAR")) return res.status(403).end();
   res.setHeader("Content-Type","text/event-stream");
   res.setHeader("Cache-Control","no-store");
   res.setHeader("Referrer-Policy","no-referrer");
@@ -84,7 +84,7 @@ app.get("/eventos", async (req, res) => {
     checando = true;
     try {
       const atual = await sessaoEmpresa(token);
-      if (atual.acesso !== "ATIVA" || !temPermissao(atual,"OS_CONSULTAR")) res.end();
+      if (atual.legal.pendente || atual.legal.empresa_pendente || atual.acesso !== "ATIVA" || !temPermissao(atual,"OS_CONSULTAR")) res.end();
       else if (!res.writableEnded) res.write(": ping\n\n");
     } catch { res.end(); }
     finally { checando = false; }

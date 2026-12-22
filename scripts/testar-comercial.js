@@ -1,6 +1,8 @@
 // Teste de regras e rotas com adaptador de banco simulado; não abre conexão ao Supabase.
 const assert=require("node:assert/strict");
 const jwt=require("jsonwebtoken");
+const {criarLegal}=require("../legal");
+const documentosConfig=require("../legal/documentos.json");
 const {instalarComercial,validarSenha,validarTransicao,centavosLegado,camposFicha,temPermissao,validarPermissoes,PERMISSOES,PERMISSOES_PADRAO}=require("../comercial");
 const segredo="teste-local-nao-usar-em-producao-123456";
 const assinar=d=>jwt.sign(d,segredo,{algorithm:"HS256",expiresIn:"5m"});
@@ -8,9 +10,13 @@ const user={id:7,empresa_id:10,papel:"PROPRIETARIO",ativo:true,versao_sessao:1,n
 const admin={id:4,ativo:true,versao_sessao:1};
 const os={id:22,empresa_id:10,status:"APROVADO",arquivada:0,valor_total:100,versao_orcamento:1};
 let recebido=2500,insercoes=0,auditorias=0;
+let aceitesTeste=[];
+let empresaAceitouTeste=false;
 const alvo={id:8,empresa_id:10,permissoes:[...PERMISSOES_PADRAO],versao_sessao:1};
 const db={
   async get(sql,p=[]){
+    if(sql.includes("FROM aceites_legais WHERE"))return {aceitou:aceitesTeste.includes(p[1]),empresa_aceitou:empresaAceitouTeste};
+    if(sql.includes("SELECT id,empresa_id,papel,versao_sessao FROM usuarios"))return p[0]===user.empresa_id&&p[1]===user.id?{...user}:undefined;
     if(sql.includes("FROM usuarios u JOIN empresas"))return p[0]===user.id&&p[1]===user.empresa_id?{...user}:undefined;
     if(sql.includes("SELECT id,permissoes FROM usuarios"))return p[0]===alvo.id&&p[1]===alvo.empresa_id?{...alvo}:undefined;
     if(sql.includes("FROM superadmins"))return p[0]===admin.id?admin:undefined;
@@ -21,6 +27,7 @@ const db={
   },
   async all(sql,p){assert.equal(p[0],10);return [];},
   async run(sql,p){
+    if(sql.includes("INSERT INTO aceites_legais")){assert.equal(p[0],user.empresa_id);assert.equal(p[1],user.id);aceitesTeste.push(user.id);if(p[2]==="PROPRIETARIO")empresaAceitouTeste=true;}
     if(sql.includes("UPDATE usuarios SET permissoes")){assert.equal(p[1],10);assert.equal(p[2],8);alvo.permissoes=p[0];alvo.versao_sessao++;}
     if(sql.includes("INSERT INTO permissoes_historico")){assert.equal(p[0],10);assert.equal(p[1],8);assert.equal(p[2],7);auditorias++;}
     if(sql.includes("INSERT INTO os_pagamentos")){assert.equal(p[0],10);assert.equal(p[1],22);assert.equal(p[2],7);assert.equal(p[3],755);insercoes++;}
@@ -110,5 +117,24 @@ async function requisicao(rota,t,body={},params={},query={}){
  assert.equal((await requisicao("post /financeiro/os/:id/pagamentos",token(),{valor:"1",forma:"PIX",data_pagamento:"2026-12-22"},{id:"23"})).statusCode,404);
  user.versao_sessao=2;
  assert.equal((await requisicao("get /auth/sessao",token())).statusCode,401);
- console.log("Regras comerciais: login, segregação de perfis, permissões configuráveis, assinaturas, transições, pagamentos e sessão — OK (banco simulado).");
+ // Instala uma versão fictícia somente no banco simulado, sem publicar a minuta real.
+ user.versao_sessao=1;
+ const legal=criarLegal({...documentosConfig,publicado:true,pendencias:[],responsavel:"Teste fictício",documento:"Teste",endereco:"Teste",vigencia:"2026-12-22"});
+ instalarComercial({app,getDb:()=>db,segredo,loginLimiter:next,registroLimiter:next,notificarEmpresa(){},encerrarStreams(){},legal});
+ assert.equal((await requisicao("get /auth/sessao",token())).body.legal.pendente,true);
+ assert.equal((await requisicao("get /equipe",token())).body.codigo,"ACEITE_PENDENTE");
+ assert.equal((await requisicao("post /auth/registrar",token(),{})).statusCode,400);
+ assert.equal((await requisicao("post /auth/documentos/aceitar",adminToken,{})).statusCode,401);
+ assert.equal((await requisicao("post /auth/documentos/aceitar",token(),{versao_documentos:"antiga",aceite_termos:true,ciencia_privacidade:true})).statusCode,400);
+ assert.equal(aceitesTeste.length,0);
+ const aceite={versao_documentos:legal.info.versao,aceite_termos:true,ciencia_privacidade:true,empresa_id:999,usuario_id:999};
+ assert.equal((await requisicao("post /auth/documentos/aceitar",token(),aceite)).statusCode,200);
+ assert.equal((await requisicao("get /auth/sessao",token())).body.legal.pendente,false);
+ assert.equal((await requisicao("get /equipe",token())).statusCode,200);
+ user.papel="FUNCIONARIO";aceitesTeste=[];empresaAceitouTeste=false;user.permissoes=[...PERMISSOES_PADRAO];
+ assert.equal((await requisicao("post /auth/documentos/aceitar",token(),aceite)).statusCode,200);
+ assert.equal((await requisicao("get /equipe/responsaveis",token())).body.codigo,"ACEITE_PENDENTE");
+ empresaAceitouTeste=true;
+ assert.equal((await requisicao("get /equipe/responsaveis",token())).statusCode,200);
+ console.log("Regras comerciais: login, segregação de perfis, permissões configuráveis, assinaturas, transições, pagamentos, aceite versionado e sessão — OK (banco simulado).");
 })().catch(e=>{console.error(e);process.exit(1);});
