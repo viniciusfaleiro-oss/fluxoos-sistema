@@ -351,7 +351,7 @@
           <form id="form-login">
             <label>E-mail <input type="email" name="email" autocomplete="username" required></label>
             <label>Senha <input type="password" name="senha" autocomplete="current-password" required></label>
-            <button class="btn-primary" type="submit">Entrar</button><small>Esqueceu sua senha? Solicite um link de recuperação ao responsável pelo acesso.</small>
+            <button class="btn-primary" type="submit">Entrar</button><small><a href="/recuperar-senha.html">Esqueci minha senha</a></small>
           </form>
         </section>
         <section id="acesso-registro" class="hidden">
@@ -372,6 +372,7 @@
   <section id="box-pendente" class="hidden card comercial-pendente">
     <div class="brand"><img class="brand-mark" src="/assets/workflow-icon.png" alt="" width="37" height="37">WorkFlow</div>
     <h2 id="pendente-titulo">Verificando acesso...</h2><p id="pendente-info" class="muted"></p>
+    <p id="verificar-email-pendente" class="hidden"><button type="button" class="btn-secondary" onclick="solicitarEmailConfirmacao()">Confirmar meu e-mail</button></p>
     <div class="acoes-os"><button type="button" onclick="atualizarAuth()">Verificar acesso</button><button type="button" class="btn-secondary" onclick="abrirSenha()">Alterar senha</button><button class="btn-secondary" type="button" onclick="sair()">Sair</button></div>
     </section>
     <div id="box-painel" class="hidden">
@@ -398,6 +399,7 @@
         </div>
         <div class="session"><span class="dot"></span><span id="status-sessao">Não autenticado</span></div>
         <button type="button" onclick="abrirSenha()">Alterar senha</button>
+        <button id="verificar-email-painel" class="hidden" type="button" onclick="solicitarEmailConfirmacao()">Confirmar meu e-mail</button>
         <button id="btn-sair" class="hidden" type="button" onclick="sair()">Sair da conta</button>
       </div>
     </aside>

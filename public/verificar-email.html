@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><title>WorkFlow | Confirmar e-mail</title><link rel="icon" href="/assets/workflow-icon.png"><link rel="stylesheet" href="/conta.css"></head>
+<body><main><div class="brand"><img src="/assets/workflow-icon.png" alt="">WorkFlow</div><h1>Confirmar e-mail</h1>
+<p>Esta confirmação permite recuperar a senha por e-mail. Use o mesmo navegador em que está conectado à conta que solicitou o link.</p>
+<button id="confirmar" hidden>Confirmar meu e-mail</button><p id="msg" role="status"></p><a href="/painel.html">Voltar ao painel</a></main>
+<script>
+"use strict";
+const btn=document.getElementById("confirmar"),msg=document.getElementById("msg");
+let codigo=location.hash.slice(1);
+try{codigo=decodeURIComponent(codigo);}catch{codigo="";}
+history.replaceState(null,"",location.pathname);
+if(!/^[0-9a-f]{64}$/.test(codigo)){msg.textContent="Link inválido. Solicite um novo link pelo painel.";}
+else if(!localStorage.getItem("fluxoos_token")){msg.textContent="Entre na sua conta e volte a abrir o link recebido no e-mail.";}
+else btn.hidden=false;
+btn.addEventListener("click",async()=>{
+  if(btn.disabled)return;btn.disabled=true;
+  try{
+    const sessao=localStorage.getItem("fluxoos_token");
+    if(!sessao)throw new Error("Entre na conta que solicitou a verificação.");
+    const r=await fetch("/auth/confirmar-email",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+sessao},body:JSON.stringify({token:codigo}),cache:"no-store"});
+    const j=await r.json();if(!r.ok)throw new Error(j.erro||"Não foi possível confirmar o e-mail.");
+    codigo="";btn.hidden=true;msg.textContent="E-mail confirmado. Volte ao painel.";
+  }catch(e){msg.textContent=e.message;}
+  finally{btn.disabled=false;}
+});
+</script></body></html>

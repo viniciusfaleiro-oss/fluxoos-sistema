@@ -9,6 +9,19 @@ let logoEmpresa = null;
 let logoPedido = 0;
 let versaoComercial = 0;
 const elCom = id => document.getElementById(id);
+function atualizarEmailUI(u){
+  for(const id of ["verificar-email-painel","verificar-email-pendente"])elCom(id)?.classList.toggle("hidden",!(u?.recuperacao_email_ativa&&!u.email_confirmado));
+}
+let solicitandoVerificacao=false;
+async function solicitarEmailConfirmacao(){
+  if(solicitandoVerificacao)return;
+  const t=getToken();solicitandoVerificacao=true;
+  try{
+    const r=await api("/auth/solicitar-verificacao-email",{method:"POST",body:"{}"});
+    if(t===getToken())alert(r.mensagem);
+  }catch(e){if(t===getToken())alert(e.message);}
+  finally{solicitandoVerificacao=false;}
+}
 const ehProprietario = () => sessaoComercial?.papel === "PROPRIETARIO";
 const PERMISSOES_UI = [
   ["CLIENTES_CONSULTAR","Clientes — consultar",[]],
@@ -60,7 +73,7 @@ const estadosAcesso = { PENDENTE:"Aguardando liberação", ATIVA:"Ativa", SUSPEN
 const STATUS_RECEBIMENTO = ["APROVADO","EM_ANDAMENTO","PRONTO","ENTREGUE"];
 function limparComercial() {
   ++sessaoPedido; ++versaoComercial; ++logoPedido;
-  sessaoComercial = null; equipeComercial = []; financeiroComercial = null; configCarregada = false; logoEmpresa = null;
+  sessaoComercial = null; atualizarEmailUI(null); equipeComercial = []; financeiroComercial = null; configCarregada = false; logoEmpresa = null;
   document.body.classList.remove("funcionario");
   document.body.removeAttribute("data-permissoes");
   for (const id of ["lista-equipe","financeiro-ordens","financeiro-pagamentos","resumo-financeiro","config-assinatura","comercial-conteudo"]) elCom(id).replaceChildren();
@@ -85,6 +98,7 @@ async function autenticarPainelComercial() {
     const u = await api("/auth/sessao");
     if(token !== getToken() || pedido !== sessaoPedido) return;
     sessaoComercial=u;
+    atualizarEmailUI(u);
     if(u.acesso !== "ATIVA") {mostrarPendenteComercial(u);return;}
     document.body.classList.toggle("funcionario",!ehProprietario());
     aplicarPermissoesUI();
@@ -119,6 +133,7 @@ async function verificarSessaoAtiva() {
   try {
     const u=await api("/auth/sessao");
     if(token!==getToken() || sessaoComercial?.acesso!=="ATIVA")return;
+    atualizarEmailUI(u);
     if(u.acesso!=="ATIVA")bloquearAcessoComercial(u.acesso);
     else if(u.papel!==sessaoComercial.papel || JSON.stringify(u.permissoes)!==JSON.stringify(sessaoComercial.permissoes)){sair();}
   } catch(e){console.warn(e.message);}

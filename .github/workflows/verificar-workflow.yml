@@ -1,0 +1,40 @@
+name: Verificação WorkFlow (sem dados reais)
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-bookworm
+        env:
+          POSTGRES_USER: workflow_ci
+          POSTGRES_PASSWORD: workflow_ci
+          POSTGRES_DB: workflow_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U workflow_ci -d workflow_ci"
+          --health-interval 5s --health-timeout 5s --health-retries 15
+    env:
+      WF_TEST_DATABASE_URL: postgresql://workflow_ci:workflow_ci@127.0.0.1:5432/workflow_ci
+      WF_EMAIL_ATIVO: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: bash scripts/testar-operacao.sh
+      - run: bash scripts/testar-restauracao-ci.sh
+      - run: npm audit --omit=dev --audit-level=high

@@ -3,11 +3,23 @@ const { rateLimit } = require("express-rate-limit");
 const cors = require("cors");
 const path = require("path");
 const crypto = require("crypto");
+const {criarSaude}=require("./saude-workflow");
 const { conectarBanco } = require("./database");
 const { instalarComercial, camposFicha, aplicarFicha, auditarOS, centavosLegado, validarTransicao, totalRecebido, acessoEmpresa, temPermissao } = require("./comercial");
 
 const app = express();
 app.set("trust proxy", 1);
+app.disable("x-powered-by"); // Evita anunciar o framework.
+app.use((req,res,next)=>{
+  res.set("X-Content-Type-Options","nosniff");
+  res.set("Referrer-Policy","no-referrer");
+  res.set("X-Robots-Tag","noindex, nofollow");
+  res.set("X-Frame-Options","DENY");
+  // Política inicialmente compatível com os scripts inline do painel.
+  res.set("Content-Security-Policy","frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'");
+  if(req.path.startsWith("/auth/")||req.path.startsWith("/superadmin/")||req.path.startsWith("/publico/")||req.path.startsWith("/os-cliente/")||req.path.endsWith(".html"))res.set("Cache-Control","no-store");
+  next();
+});
 
 const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -29,6 +41,32 @@ const registroLimiter = rateLimit({
     erro: "Limite de cadastros atingido. Tente novamente em uma hora."
   }
 });
+const emailLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 12,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {erro:"Muitas solicitações de e-mail. Tente novamente mais tarde."}
+});
+const portalLeituraLimiter = rateLimit({
+  windowMs:60*1000,
+  limit:180,
+  standardHeaders:true,
+  legacyHeaders:false,
+  message:{erro:"Muitas consultas. Aguarde um pouco."}
+});
+const portalRespostaLimiter = rateLimit({
+  windowMs:15*60*1000,
+  limit:30,
+  standardHeaders:true,
+  legacyHeaders:false,
+  message:{erro:"Muitas solicitações. Tente novamente em alguns minutos."}
+});
+function validarTokenPublico(req,res,next){
+  // Compatibilidade com links legados de 12 hex e os atuais de 48 hex.
+  if(!/^(?:[0-9a-f]{12}|[0-9a-f]{48})$/.test(req.params.token||""))return res.status(404).json({erro:"Ordem de serviço não encontrada."});
+  next();
+}
 app.use(cors());
 app.use(express.json({limit: "400kb"}));
 app.use((req,res,next)=>{ if(req.headers.authorization) res.set("Cache-Control","no-store"); next(); });
@@ -44,6 +82,7 @@ if (!JWT_SECRET || Buffer.byteLength(JWT_SECRET, "utf8") < 32) {
   throw new Error("JWT_SECRET ausente ou inseguro.");
 }
 let db;
+app.get("/healthz",criarSaude(()=>db));
 
 // ==========================================
 // EVENTOS EM TEMPO REAL (SSE)
@@ -60,7 +99,7 @@ function notificarEmpresa(empresaId, payload) {
     .forEach(c => c.res.write(`data: ${JSON.stringify(payload)}\n\n`));
 }
 const { autenticar, proprietario, permitir, sessaoEmpresa } = instalarComercial({
-  app, getDb: () => db, segredo: JWT_SECRET, loginLimiter, registroLimiter,
+  app, getDb: () => db, segredo: JWT_SECRET, loginLimiter, registroLimiter, emailLimiter,
   notificarEmpresa, encerrarStreams
 });
 
@@ -1845,7 +1884,7 @@ app.delete("/os/:id",autenticar,proprietario,async(req,res)=>{
 // 5. PORTAL PÚBLICO DO CLIENTE (API + TELA)
 // ==========================================
 
-app.get("/publico/os/:token", async (req, res) => {
+app.get("/publico/os/:token", portalLeituraLimiter, validarTokenPublico, async (req, res) => {
   res.set("Cache-Control", "no-store");
   res.set("Referrer-Policy", "no-referrer");
   res.set("X-Robots-Tag", "noindex, nofollow");
@@ -1896,7 +1935,7 @@ app.get("/publico/os/:token", async (req, res) => {
     responderErroOS(res, erro);
   }
 });
-app.get("/publico/os/:token/logo",async(req,res)=>{
+app.get("/publico/os/:token/logo",portalLeituraLimiter,validarTokenPublico,async(req,res)=>{
   try{
     const r=await db.get(`SELECT e.logo_data FROM ordens_servico os JOIN empresas e ON e.id=os.empresa_id WHERE os.token_publico=?`,[req.params.token]);
     const m=r?.logo_data?.match(/^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/);
@@ -1966,7 +2005,7 @@ async function responderOrcamentoPublico(token, status) {
   });
 }
 
-app.post("/publico/os/:token/aprovar", loginLimiter, async (req, res) => {
+app.post("/publico/os/:token/aprovar", portalRespostaLimiter, validarTokenPublico, async (req, res) => {
   try {
     const os = await responderOrcamentoPublico(
       req.params.token,
@@ -1988,7 +2027,7 @@ app.post("/publico/os/:token/aprovar", loginLimiter, async (req, res) => {
   }
 });
 
-app.post("/publico/os/:token/rejeitar", loginLimiter, async (req, res) => {
+app.post("/publico/os/:token/rejeitar", portalRespostaLimiter, validarTokenPublico, async (req, res) => {
   try {
     const os = await responderOrcamentoPublico(
       req.params.token,
@@ -2009,7 +2048,7 @@ app.post("/publico/os/:token/rejeitar", loginLimiter, async (req, res) => {
     responderErroOS(res, erro);
   }
 });
-app.get("/os-cliente/:token", (req, res) => {
+app.get("/os-cliente/:token", portalLeituraLimiter, validarTokenPublico, (req, res) => {
   res.set("Cache-Control", "no-store");
   res.set("Referrer-Policy", "no-referrer");
   res.set("X-Robots-Tag", "noindex, nofollow");

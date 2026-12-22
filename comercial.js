@@ -3,7 +3,10 @@
 const crypto = require("crypto");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
+const {criarEmail,criarRecuperacao,emailConfirmado}=require("./email-workflow");
 
+// Hash fictício para igualar o custo de verificação de contas inexistentes.
+const HASH_LOGIN_FICTICIO="$2a$12$wk5i1tEUIqQYLYnf59R.MOEeloNgfPZKcTkC07poqy8pGNNhTC3gO";
 const MAX_CENTAVOS = 999999999999;
 const DATA_HOJE = "(CURRENT_TIMESTAMP AT TIME ZONE 'America/Sao_Paulo')::date";
 const STATUS_ATIVOS = ["ORCAMENTO","APROVADO","EM_ANDAMENTO","PRONTO"];
@@ -170,8 +173,9 @@ async function totalRecebido(tx, empresaId, osId) {
   return Number(r.total);
 }
 
-function instalarComercial({app, getDb, segredo, loginLimiter, registroLimiter, notificarEmpresa, encerrarStreams}) {
+function instalarComercial({app, getDb, segredo, loginLimiter, registroLimiter, notificarEmpresa, encerrarStreams, emailLimiter=loginLimiter, emailServico=criarEmail()}) {
   const db = () => getDb();
+  const recuperacao=criarRecuperacao({email:emailServico,db});
   const wrap = fn => async (req,res) => {
     try { await fn(req,res); }
     catch(e) {
@@ -189,7 +193,7 @@ function instalarComercial({app, getDb, segredo, loginLimiter, registroLimiter, 
     let p;
     try { p=jwt.verify(token,segredo,{algorithms:["HS256"]}); } catch { erro(401,"Sessão inválida ou expirada. Entre novamente."); }
     if(p.tipo!=="EMPRESA" || !Number.isInteger(p.id) || !Number.isInteger(p.empresa_id)) erro(401,"Sessão inválida. Entre novamente.");
-    const u=await db().get(`SELECT u.id,u.empresa_id,u.nome,u.email,u.papel,u.ativo,u.versao_sessao,u.permissoes,
+    const u=await db().get(`SELECT u.id,u.empresa_id,u.nome,u.email,u.papel,u.ativo,u.versao_sessao,u.permissoes,u.email_verificado_em,u.email_verificado_endereco,
        e.nome AS empresa_nome,${ASSINATURA_SQL} AS acesso,a.plano,to_char(a.acesso_ate,'YYYY-MM-DD') AS acesso_ate
        FROM usuarios u JOIN empresas e ON e.id=u.empresa_id LEFT JOIN assinaturas a ON a.empresa_id=e.id
        WHERE u.id=? AND u.empresa_id=?`,[p.id,p.empresa_id]);
@@ -240,14 +244,32 @@ function instalarComercial({app, getDb, segredo, loginLimiter, registroLimiter, 
     const em=typeof b.email==="string"?b.email.toLowerCase().trim():"";
     if(typeof b.senha!=="string" || Buffer.byteLength(b.senha,"utf8")>72 || em.length>254) erro(401,"E-mail ou senha inválidos.");
     const u=await db().get("SELECT id,empresa_id,nome,senha_hash,papel,ativo,versao_sessao FROM usuarios WHERE email=?",[em]);
-    if(!u || !u.ativo || !(await bcrypt.compare(b.senha,u.senha_hash))) erro(401,"E-mail ou senha inválidos.");
+    const senhaCorreta=await bcrypt.compare(b.senha,u?.senha_hash||HASH_LOGIN_FICTICIO);
+    if(!u || !u.ativo || !senhaCorreta) erro(401,"E-mail ou senha inválidos.");
     res.set("Cache-Control","no-store");
     res.json({token:criarTokenUsuario(u),usuario:{id:u.id,nome:u.nome,empresa_id:u.empresa_id,papel:u.papel}});
   }));
   app.get("/auth/sessao",autenticarConta,wrap(async(req,res)=>{
     const {id,empresa_id,nome,email,papel,empresa_nome,acesso,plano,acesso_ate,permissoes}=req.usuario;
     res.set("Cache-Control","no-store");
-    res.json({id,empresa_id,nome,email,papel,empresa_nome,acesso,plano,acesso_ate,permissoes});
+    res.json({id,empresa_id,nome,email,papel,empresa_nome,acesso,plano,acesso_ate,permissoes,email_confirmado:emailConfirmado(req.usuario),recuperacao_email_ativa:recuperacao.ativo});
+  }));
+  app.get("/auth/recuperacao-disponivel",(_req,res)=>{
+    res.set("Cache-Control","no-store");res.json({ativo:recuperacao.ativo});
+  });
+  app.post("/auth/solicitar-recuperacao",emailLimiter,wrap(async(req,res)=>{
+    res.set("Cache-Control","no-store");
+    if(!recuperacao.ativo)return res.status(503).json({erro:"Recuperação por e-mail indisponível. Solicite um link ao responsável pelo acesso."});
+    const endereco=typeof req.body?.email==="string"?req.body.email.trim():"";
+    res.status(202).json({mensagem:recuperacao.solicitar(endereco)});
+  }));
+  app.post("/auth/solicitar-verificacao-email",autenticarConta,emailLimiter,wrap(async(req,res)=>{
+    if(!recuperacao.ativo)erro(503,"Verificação por e-mail indisponível.");
+    res.status(202).json({mensagem:recuperacao.solicitarVerificacao(req.usuario)});
+  }));
+  app.post("/auth/confirmar-email",autenticarConta,emailLimiter,wrap(async(req,res)=>{
+    if(!await recuperacao.confirmar(req.usuario,req.body?.token))erro(400,"Link inválido, expirado ou de outra conta.");
+    res.json({mensagem:"E-mail confirmado."});
   }));
   app.post("/auth/alterar-senha",autenticarConta,loginLimiter,wrap(async(req,res)=>{
     const atual=req.body?.senha_atual;
@@ -259,6 +281,7 @@ function instalarComercial({app, getDb, segredo, loginLimiter, registroLimiter, 
       if(!u || u.versao_sessao!==req.usuario.versao_sessao || !(await bcrypt.compare(atual,u.senha_hash))) erro(400,"Senha atual incorreta ou sessão encerrada.");
       await tx.run("UPDATE usuarios SET senha_hash=?,versao_sessao=versao_sessao+1 WHERE id=? AND empresa_id=?",[hash,req.usuario.id,req.usuario.empresa_id]);
       await tx.run("UPDATE recuperacoes_senha SET usado_em=CURRENT_TIMESTAMP WHERE usuario_id=? AND usado_em IS NULL",[req.usuario.id]);
+      await tx.run("UPDATE verificacoes_email SET usado_em=CURRENT_TIMESTAMP WHERE usuario_id=? AND usado_em IS NULL",[req.usuario.id]);
     });
     encerrarStreams(req.usuario.empresa_id,req.usuario.id);
     res.json({mensagem:"Senha alterada. Entre novamente."});
@@ -275,20 +298,25 @@ function instalarComercial({app, getDb, segredo, loginLimiter, registroLimiter, 
     if(typeof token!=="string" || !/^[0-9a-f]{64}$/.test(token)) erro(400,"Link de recuperação inválido ou expirado.");
     const nova=validarSenha(req.body?.senha);
     const hash=crypto.createHash("sha256").update(token).digest("hex");
+    // Evita executar bcrypt para todo token aleatório; checagem final continua na transação.
+    const candidato=await db().get("SELECT id FROM recuperacoes_senha WHERE token_hash=? AND usado_em IS NULL AND expira_em>CURRENT_TIMESTAMP",[hash]);
+    if(!candidato)erro(400,"Link de recuperação inválido ou expirado.");
     const senhaHash=await bcrypt.hash(nova,12);
     const usuario=await db().transacao(async tx=>{
       // Bloqueie a conta primeiro, na mesma ordem usada ao emitir/alterar senha.
       const ref=await tx.get("SELECT usuario_id FROM recuperacoes_senha WHERE token_hash=?",[hash]);
       if(!ref) erro(400,"Link de recuperação inválido ou expirado.");
-      const u=await tx.get("SELECT id,empresa_id,ativo FROM usuarios WHERE id=? FOR UPDATE",[ref.usuario_id]);
-      const r=await tx.get(`SELECT id FROM recuperacoes_senha
+      const u=await tx.get("SELECT id,empresa_id,ativo,email,email_verificado_em,email_verificado_endereco FROM usuarios WHERE id=? FOR UPDATE",[ref.usuario_id]);
+      const r=await tx.get(`SELECT id,origem,email_destino FROM recuperacoes_senha
         WHERE token_hash=? AND usuario_id=? AND usado_em IS NULL AND expira_em>CURRENT_TIMESTAMP FOR UPDATE`,[hash,ref.usuario_id]);
-      if(!u?.ativo || !r) erro(400,"Link de recuperação inválido ou expirado.");
+      if(!u?.ativo || !r || (r.origem==="EMAIL"&&(!emailConfirmado(u)||r.email_destino!==u.email))) erro(400,"Link de recuperação inválido ou expirado.");
       await tx.run("UPDATE usuarios SET senha_hash=?,versao_sessao=versao_sessao+1 WHERE id=?",[senhaHash,u.id]);
       await tx.run("UPDATE recuperacoes_senha SET usado_em=CURRENT_TIMESTAMP WHERE usuario_id=? AND usado_em IS NULL",[u.id]);
+      await tx.run("UPDATE verificacoes_email SET usado_em=CURRENT_TIMESTAMP WHERE usuario_id=? AND usado_em IS NULL",[u.id]);
       return u;
     });
     encerrarStreams(usuario.empresa_id,usuario.id);
+    recuperacao.notificarSenha(usuario,hash);
     res.json({mensagem:"Senha redefinida. Entre com sua nova senha."});
   }));
 
@@ -315,9 +343,16 @@ function instalarComercial({app, getDb, segredo, loginLimiter, registroLimiter, 
     const id=inteiro(req.params.id);const b=req.body||{};
     if(typeof b.ativo!=="boolean") erro(400,"Informe a situação do funcionário.");
     const nome=texto(b.nome,150,"Nome",true);
-    const r=await db().run(`UPDATE usuarios SET nome=?,ativo=?,versao_sessao=versao_sessao+1
-      WHERE empresa_id=? AND id=? AND papel='FUNCIONARIO'`,[nome,b.ativo,req.usuario.empresa_id,id]);
-    if(r.changes!==1) erro(404,"Funcionário não encontrado.");
+    await db().transacao(async tx=>{
+      const u=await tx.get("SELECT id,ativo FROM usuarios WHERE empresa_id=? AND id=? AND papel='FUNCIONARIO' FOR UPDATE",[req.usuario.empresa_id,id]);
+      if(!u)erro(404,"Funcionário não encontrado.");
+      await tx.run(`UPDATE usuarios SET nome=?,ativo=?,versao_sessao=versao_sessao+1
+        WHERE empresa_id=? AND id=? AND papel='FUNCIONARIO'`,[nome,b.ativo,req.usuario.empresa_id,id]);
+      if(u.ativo!==b.ativo){
+        await tx.run("UPDATE recuperacoes_senha SET usado_em=CURRENT_TIMESTAMP WHERE usuario_id=? AND usado_em IS NULL",[id]);
+        await tx.run("UPDATE verificacoes_email SET usado_em=CURRENT_TIMESTAMP WHERE usuario_id=? AND usado_em IS NULL",[id]);
+      }
+    });
     encerrarStreams(req.usuario.empresa_id,id);
     res.json({mensagem:"Funcionário atualizado."});
   }));
@@ -522,7 +557,8 @@ function instalarComercial({app, getDb, segredo, loginLimiter, registroLimiter, 
     const em=typeof b.email==="string"?b.email.toLowerCase().trim():"";
     if(typeof b.senha!=="string"||Buffer.byteLength(b.senha,"utf8")>72||em.length>254)erro(401,"E-mail ou senha inválidos.");
     const a=await db().get("SELECT * FROM superadmins WHERE email=?",[em]);
-    if(!a?.ativo||!(await bcrypt.compare(b.senha,a.senha_hash)))erro(401,"E-mail ou senha inválidos.");
+    const senhaCorreta=await bcrypt.compare(b.senha,a?.senha_hash||HASH_LOGIN_FICTICIO);
+    if(!a?.ativo||!senhaCorreta)erro(401,"E-mail ou senha inválidos.");
     res.set("Cache-Control","no-store");
     res.json({token:jwt.sign({tipo:"SUPERADMIN",id:a.id,versao:a.versao_sessao},segredo,{expiresIn:"2h",algorithm:"HS256"}),nome:a.nome});
   }));
