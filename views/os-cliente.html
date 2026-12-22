@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#edf7f6">
+  <title>Seu atendimento | WorkFlow</title>
+  <link rel="icon" type="image/png" href="/assets/workflow-icon.png">
+  <style>
+    :root {
+      color-scheme: light; --ink: #102b48; --muted: #566c7c; --line: #e2e9ed;
+      --navy: #173851; --teal: #087f75; --accent: #075493; --page: #edf7f6;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; padding: 32px 16px; background: radial-gradient(ellipse at 50% 0%, #dcefee 0%, var(--page) 55%, #f7fafb 100%); color: var(--ink); font-size: 15px; line-height: 1.5; }
+    [hidden] { display: none !important; }
+    h1, h2, h3, p, dl, dd, ol { margin: 0; }
+    .shell { width: min(100%, 550px); margin: 0 auto; }
+    .card { background: #fff; border: 3px solid var(--navy); border-radius: 25px; padding: 25px 27px; box-shadow: 0 14px 36px #17385113; overflow: hidden; }
+    .brand { display: flex; align-items: center; gap: 11px; margin: 0 0 21px; font-size: 16px; font-weight: 750; letter-spacing: -.35px; }
+    .brand img { display: block; width: 35px; height: 35px; object-fit: cover; clip-path: inset(2.5% 2% 5% 2% round 24%); }
+    .eyebrow { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+    h1 { font-size: clamp(25px, 5vw, 33px); font-weight: 780; letter-spacing: -.9px; line-height: 1.15; overflow-wrap: anywhere; }
+    h2 { font-size: 16px; font-weight: 730; letter-spacing: -.25px; }
+    .empresa { margin-top: 8px; font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
+    .status { display: flex; align-items: center; gap: 9px; border-radius: 8px; padding: 11px 12px; margin: 17px 0 7px; font-size: 14px; font-weight: 750; color: #116b60; background: #eaf8f3; }
+    .status-dot { flex: 0 0 9px; width: 9px; height: 9px; border-radius: 50%; background: #12b9aa; }
+    .status[data-tom="pendente"] { background: #fff4df; color: #825712; }
+    .status[data-tom="pendente"] .status-dot { background: #d89b35; }
+    .status[data-tom="negativo"] { background: #fbecef; color: #a83d49; }
+    .status[data-tom="negativo"] .status-dot { background: #bc5260; }
+    .status[data-tom="neutro"] { background: #edf1f4; color: #596c7e; }
+    .status[data-tom="neutro"] .status-dot { background: #7a8996; }
+    .status-text { color: var(--muted); font-size: 13px; margin-bottom: 14px; }
+    .resumo { margin-top: 15px; }
+    .linha { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+    .linha dt, .linha > span:first-child { color: var(--muted); min-width: 0; overflow-wrap: anywhere; }
+    .linha dd, .linha strong { color: var(--ink); font-weight: 700; text-align: right; min-width: 0; overflow-wrap: anywhere; }
+    .linha-total dd { font-size: 21px; font-weight: 800; letter-spacing: -.5px; overflow-wrap: anywhere; }
+    .tag { display: inline-block; background: #e6f5ed; color: #186e54; border-radius: 6px; padding: 4px 9px; font-size: 12px; font-weight: 730; }
+    .tag[data-tom="pendente"] { color: #825712; background: #fff4df; }
+    .tag[data-tom="negativo"] { color: #a83d49; background: #fbecef; }
+    .tag[data-tom="neutro"] { color: #596c7e; background: #edf1f4; }
+    .section { padding-top: 20px; margin-top: 2px; }
+    .timeline { list-style: none; padding: 4px 0 0; margin-top: 10px; }
+    .timeline li { position: relative; display: flex; align-items: flex-start; gap: 11px; padding: 0 0 15px; font-size: 14px; color: #687d8d; }
+    .timeline li:last-child { padding-bottom: 0; }
+    .timeline li:not(:last-child)::before { content: ""; position: absolute; left: 8px; top: 19px; width: 1px; height: calc(100% - 17px); background: #dce5e9; }
+    .step-mark { z-index: 1; height: 18px; width: 18px; flex: 0 0 18px; border: 1.5px solid #a6b2be; border-radius: 50%; display: grid; place-items: center; color: #fff; background: #fff; font-size: 12px; font-weight: 800; line-height: 1; margin-top: 2px; }
+    .timeline li.done { color: var(--teal); }
+    .timeline li.done .step-mark { background: #148e7f; border-color: #148e7f; }
+    .timeline li.done::before { background: #a6dbd2; }
+    .timeline li.current { color: #075493; font-weight: 760; }
+    .timeline li.current .step-mark { background: #075493; border-color: #075493; box-shadow: inset 0 0 0 4px #fff; }
+    .timeline li.current .step-label { padding-top: 0; }
+    .timeline li.terminal { font-weight: 700; color: #a83d49; }
+    .timeline li.terminal .step-mark { background: #a83d49; border-color: #a83d49; }
+    .timeline li.terminal.neutro { color: #596c7e; }
+    .timeline li.terminal.neutro .step-mark { background: #596c7e; border-color: #596c7e; }
+    .step-note { display: block; font-size: 11px; color: var(--muted); font-weight: 500; margin-top: 2px; }
+    .actions { display: flex; flex-direction: column; gap: 9px; margin-top: 20px; padding: 16px; border: 1px solid #cce7de; background: #f3faf7; border-radius: 11px; }
+    .actions p { font-size: 13px; color: var(--muted); margin-bottom: 3px; }
+    button { font: inherit; cursor: pointer; min-height: 43px; border: 1px solid transparent; border-radius: 8px; padding: 10px 13px; font-weight: 720; }
+    button:focus-visible, a:focus-visible { outline: 3px solid #079dba; outline-offset: 3px; }
+    button:disabled { opacity: .53; cursor: not-allowed; }
+    .btn-primary { background: #087f75; color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: #066c65; }
+    .btn-secondary { background: #fff; color: #173851; border-color: #d5e0e5; }
+    .btn-secondary:hover:not(:disabled) { background: #eef5f6; }
+    .btn-reject { color: #a83d49; border-color: #e9c9ce; }
+    .notice { margin-top: 13px; border: 1px solid #cce7de; background: #eaf8f3; padding: 10px 12px; border-radius: 8px; font-size: 13px; color: #176654; overflow-wrap: anywhere; }
+    .notice.error { border-color: #eed1d7; background: #fbecef; color: #a83d49; }
+    .details { border-top: 1px solid var(--line); margin-top: 22px; padding-top: 16px; }
+    .details .linha:last-child { border-bottom: 0; }
+    .details-summary { color: var(--ink); padding: 6px 0 12px; cursor: pointer; font-weight: 710; font-size: 14px; }
+    .pecas-list .linha { gap: 10px; }
+    .peca-nome { display: block; color: var(--ink); font-weight: 650; }
+    .peca-qtd { display: block; color: var(--muted); font-size: 11px; }
+    .contact { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-top: 16px; border-top: 1px solid var(--line); padding-top: 15px; }
+    .contact span { color: var(--muted); font-size: 12px; }
+    .contact a { color: var(--accent); text-decoration: none; font-weight: 700; font-size: 13px; overflow-wrap: anywhere; }
+    .refresh { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 17px; font-size: 11px; color: var(--muted); }
+    .refresh button { min-height: 38px; font-size: 12px; }
+    .footer { color: #647d88; text-align: center; font-size: 11px; margin-top: 16px; }
+    .empty-state { padding: 10px 0 12px; }
+    .empty-state h1 { font-size: 23px; margin-bottom: 10px; }
+    .empty-state p { color: var(--muted); font-size: 14px; margin-bottom: 15px; overflow-wrap: anywhere; }
+    @media(max-width: 480px) {
+      body { padding: 17px 12px; }
+      .card { padding: 18px 18px 20px; border-radius: 22px; }
+      .brand { margin-bottom: 18px; }
+      .linha-total dd { font-size: 19px; }
+    }
+    @media(prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <article class="card" aria-label="Acompanhamento da ordem de serviço">
+      <header class="brand"><img src="/assets/workflow-icon.png" width="35" height="35" alt=""><span>Seu atendimento</span></header>
+      <section id="estado-vazio" class="empty-state" aria-live="polite">
+        <h1 id="vazio-titulo">Carregando atendimento...</h1>
+        <p id="vazio-texto">Aguarde enquanto consultamos a ordem de serviço.</p>
+        <button id="btn-tentar" type="button" class="btn-secondary" hidden>Tentar novamente</button>
+      </section>
+      <div id="atendimento" hidden>
+        <header>
+          <p id="numero-os" class="eyebrow"></p>
+          <h1 id="servico"></h1>
+          <p id="empresa" class="empresa"></p>
+          <div id="status" class="status" role="status"><span class="status-dot" aria-hidden="true"></span><span id="status-label"></span></div>
+          <p id="status-texto" class="status-text"></p>
+        </header>
+        <dl class="resumo">
+          <div class="linha linha-total"><dt>Peças e serviço</dt><dd id="total"></dd></div>
+          <div class="linha"><dt>Orçamento</dt><dd><span id="status-orcamento" class="tag"></span></dd></div>
+          <div class="linha" id="linha-previsao" hidden><dt>Previsão de entrega</dt><dd id="previsao"></dd></div>
+        </dl>
+        <section class="section" aria-labelledby="titulo-etapas">
+          <h2 id="titulo-etapas">Etapas do atendimento</h2>
+          <ol id="etapas" class="timeline"></ol>
+        </section>
+        <details class="details" id="detalhes">
+          <summary class="details-summary">Detalhes do serviço e valores</summary>
+          <dl>
+            <div class="linha"><dt>Cliente</dt><dd id="cliente"></dd></div>
+            <div class="linha" id="linha-identificador" hidden><dt>Identificação</dt><dd id="identificador"></dd></div>
+            <div class="linha" id="linha-relato" hidden><dt>Defeito relatado</dt><dd id="relato"></dd></div>
+          </dl>
+          <div id="pecas" class="pecas-list"></div>
+          <div class="linha"><span>Mão de obra</span><strong id="mao-obra"></strong></div>
+          <div class="linha"><span>Total</span><strong id="total-detalhes"></strong></div>
+        </details>
+        <section id="acoes" class="actions" aria-labelledby="titulo-responder" hidden>
+          <h2 id="titulo-responder">Responder orçamento</h2>
+          <p>Confira os valores e informe se autoriza o serviço.</p>
+          <button id="btn-aprovar" type="button" class="btn-primary">Aprovar orçamento</button>
+          <button id="btn-rejeitar" type="button" class="btn-secondary btn-reject">Não aprovar</button>
+        </section>
+        <p id="feedback" class="notice" role="status" hidden></p>
+        <div class="contact" id="contato" hidden><span>Contato da empresa</span><a id="telefone"></a></div>
+        <div class="refresh"><span id="ultima-atualizacao">Consultado agora</span><button id="btn-atualizar" type="button" class="btn-secondary">Atualizar</button></div>
+      </div>
+    </article>
+    <footer class="footer">Acompanhamento pelo WorkFlow</footer>
+  </main>
+  <script>
+    const $ = id => document.getElementById(id);
+    const token = location.pathname.match(/^\/os-cliente\/([a-zA-Z0-9_-]{1,128})\/?$/)?.[1] || "";
+    const endpoint = "/publico/os/" + encodeURIComponent(token);
+    const FLUXO = [
+      ["ORCAMENTO", "Orçamento enviado"],
+      ["APROVADO", "Aprovado"],
+      ["EM_ANDAMENTO", "Em andamento"],
+      ["PRONTO", "Pronto para entrega"],
+      ["ENTREGUE", "Entregue"]
+    ];
+    const STATUS = {
+      ORCAMENTO: { label: "Aguardando aprovação", tom: "pendente", resumo: "Pendente", descricao: "Seu orçamento está disponível para análise." },
+      APROVADO: { label: "Aprovado", tom: "positivo", resumo: "Aprovado", descricao: "O orçamento está aprovado. Aguarde o início do serviço." },
+      EM_ANDAMENTO: { label: "Em andamento", tom: "positivo", resumo: "Aprovado", descricao: "A empresa está realizando o serviço." },
+      PRONTO: { label: "Pronto para entrega", tom: "positivo", resumo: "Aprovado", descricao: "O serviço está pronto. Consulte a empresa para combinar a entrega." },
+      ENTREGUE: { label: "Entregue", tom: "positivo", resumo: "Aprovado", descricao: "O atendimento foi concluído." },
+      NAO_APROVADO: { label: "Não aprovado", tom: "negativo", resumo: "Não aprovado", descricao: "O orçamento não foi aprovado. Entre em contato com a empresa se precisar de informações." },
+      CANCELADO: { label: "Cancelado", tom: "neutro", resumo: "Cancelado", descricao: "Este atendimento foi cancelado." }
+    };
+    const moeda = valor => Number.isFinite(Number(valor))
+      ? Number(valor).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }) : "—";
+    let dadosAtuais = null;
+    let consultando = false;
+    let respondendo = false;
+    let dadosAtualizados = false;
+    let timer = null;
+
+    function texto(id, valor) {
+      const el = $(id);
+      const novo = String(valor ?? "");
+      if (el.textContent !== novo) el.textContent = novo;
+    }
+    function dataPrazo(valor) {
+      return typeof valor === "string" && /^\d{4}-\d{2}-\d{2}$/.test(valor)
+        ? valor.split("-").reverse().join("/") : "";
+    }
+
+    function mostrarFeedback(mensagem, erro = false) {
+      texto("feedback", mensagem);
+      $("feedback").classList.toggle("error", erro);
+      $("feedback").hidden = !mensagem;
+    }
+
+    function mostrarVazio(titulo, explicacao, tentar = false) {
+      dadosAtuais = null;
+      dadosAtualizados = false;
+      $("atendimento").hidden = true;
+      $("estado-vazio").hidden = false;
+      texto("vazio-titulo", titulo);
+      texto("vazio-texto", explicacao);
+      $("btn-tentar").hidden = !tentar;
+    }
+
+    function adicionarEtapa(rotulo, classe, nota = "") {
+      const li = document.createElement("li");
+      if (classe) li.className = classe;
+      if (classe === "current") li.setAttribute("aria-current", "step");
+      const marca = document.createElement("span");
+      marca.className = "step-mark";
+      marca.setAttribute("aria-hidden", "true");
+      marca.textContent = classe === "done" ? "✓" : classe.startsWith("terminal") ? "×" : "";
+      const corpo = document.createElement("span");
+      corpo.className = "step-label";
+      corpo.textContent = rotulo;
+      if (nota) {
+        const secundario = document.createElement("small");
+        secundario.className = "step-note";
+        secundario.textContent = nota;
+        corpo.append(secundario);
+      }
+      li.append(marca, corpo);
+      $("etapas").append(li);
+    }
+
+    function renderEtapas(status, arquivado) {
+      $("etapas").replaceChildren();
+      if (status === "NAO_APROVADO" || status === "CANCELADO") {
+        adicionarEtapa(STATUS[status].label, status === "CANCELADO" ? "terminal neutro" : "terminal");
+        return;
+      }
+      const etapa = FLUXO.findIndex(([chave]) => chave === status);
+      if (etapa === -1) {
+        adicionarEtapa("Status indisponível", "");
+        return;
+      }
+      FLUXO.forEach(([chave, rotulo], index) => {
+        const atual = index === etapa;
+        const classe = atual ? "current" : index < etapa ? "done" : "";
+        adicionarEtapa(rotulo, classe, atual ? (arquivado && chave === "ORCAMENTO" ? "Orçamento arquivado" : "Etapa atual") : "");
+      });
+    }
+
+    function renderPecas(pecas) {
+      $("pecas").replaceChildren();
+      for (const p of (Array.isArray(pecas) ? pecas : [])) {
+        const linha = document.createElement("div");
+        linha.className = "linha";
+        const info = document.createElement("span");
+        const nome = document.createElement("span");
+        nome.className = "peca-nome";
+        nome.textContent = p.nome || "Peça";
+        const qtd = document.createElement("small");
+        qtd.className = "peca-qtd";
+        qtd.textContent = String(p.quantidade) + " × " + moeda(p.preco_unitario);
+        info.append(nome, qtd);
+        const valor = document.createElement("strong");
+        valor.textContent = moeda(Number(p.quantidade) * Number(p.preco_unitario));
+        linha.append(info, valor);
+        $("pecas").append(linha);
+      }
+    }
+
+    function atualizarBotoes() {
+      const permite = dadosAtuais?.status === "ORCAMENTO" && dadosAtuais?.permite_resposta === true;
+      $("acoes").hidden = !permite;
+      $("btn-aprovar").disabled = respondendo || consultando || !dadosAtualizados;
+      $("btn-rejeitar").disabled = respondendo || consultando || !dadosAtualizados;
+      $("btn-atualizar").disabled = consultando || respondendo;
+      $("btn-tentar").disabled = consultando;
+      $("btn-aprovar").textContent = respondendo ? "Registrando resposta..." : "Aprovar orçamento";
+    }
+
+    function renderizar(dados) {
+      const anterior = dadosAtuais;
+      dadosAtuais = dados;
+      if (!anterior || (anterior.status !== dados.status && dados.status === "ORCAMENTO")) {
+        $("detalhes").open = dados.status === "ORCAMENTO" && dados.permite_resposta === true;
+      }
+      dadosAtualizados = true;
+      const meta = STATUS[dados.status] || { label: "Status indisponível", tom: "neutro", resumo: "Indisponível", descricao: "Consulte a empresa responsável." };
+      const arquivado = dados.status === "ORCAMENTO" && dados.permite_resposta === false;
+      texto("numero-os", "Ordem de serviço #" + dados.id);
+      texto("servico", dados.item_descricao || "Atendimento");
+      texto("empresa", dados.empresa_nome || "");
+      texto("status-label", arquivado ? "Orçamento arquivado" : meta.label);
+      $("status").dataset.tom = arquivado ? "neutro" : meta.tom;
+      texto("status-texto", arquivado ? "Este orçamento não recebe mais respostas. Consulte a empresa." : meta.descricao);
+      texto("status-orcamento", arquivado ? "Arquivado" : meta.resumo);
+      $("status-orcamento").dataset.tom = arquivado ? "neutro" : meta.tom;
+      texto("total", moeda(dados.valor_total));
+      const prazo = dataPrazo(dados.previsao_entrega);
+      $("linha-previsao").hidden = !prazo || !["ORCAMENTO","APROVADO","EM_ANDAMENTO","PRONTO"].includes(dados.status);
+      texto("previsao", prazo);
+      if (!anterior || anterior.status !== dados.status || anterior.permite_resposta !== dados.permite_resposta) renderEtapas(dados.status, arquivado);
+      texto("cliente", dados.cliente_nome || "Não informado");
+      texto("identificador", dados.identificador);
+      $("linha-identificador").hidden = !dados.identificador;
+      texto("relato", dados.defeito_relatado);
+      $("linha-relato").hidden = !dados.defeito_relatado;
+      renderPecas(dados.pecas);
+      texto("mao-obra", moeda(dados.valor_mao_obra));
+      texto("total-detalhes", moeda(dados.valor_total));
+      const telefone = String(dados.empresa_telefone || "").trim();
+      const numero = telefone.replace(/[^\d+]/g, "");
+      const contatoValido = /^\+?\d{8,15}$/.test(numero);
+      $("contato").hidden = !contatoValido;
+      texto("telefone", telefone);
+      if (contatoValido) $("telefone").setAttribute("href", "tel:" + numero);
+      else $("telefone").removeAttribute("href");
+      texto("ultima-atualizacao", "Consultado às " + new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }));
+      $("estado-vazio").hidden = true;
+      $("atendimento").hidden = false;
+      atualizarBotoes();
+    }
+
+    async function requisitar(url, opcoes = {}) {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 25000);
+      try {
+        const res = await fetch(url, { ...opcoes, cache: "no-store", credentials: "same-origin", referrerPolicy: "no-referrer", signal: controller.signal });
+        let body;
+        try { body = await res.json(); } catch { throw new Error("Resposta inválida do servidor."); }
+        return { res, body };
+      } finally {
+        clearTimeout(timeout);
+      }
+    }
+
+    async function carregar({ forcar = false } = {}) {
+      if (!token || consultando || (respondendo && !forcar)) return false;
+      consultando = true;
+      atualizarBotoes();
+      try {
+        const { res, body } = await requisitar(endpoint);
+        if (res.status === 404) {
+          mostrarVazio("Link indisponível", "Este atendimento não foi encontrado. Se o orçamento foi alterado, solicite um novo link à empresa.");
+          if (timer) { clearInterval(timer); timer = null; }
+          return false;
+        }
+        if (!res.ok || !body || !body.id) throw new Error("Não foi possível consultar o atendimento.");
+        renderizar(body);
+        if ($("feedback").dataset.atualizacao === "1") {
+          mostrarFeedback("");
+          delete $("feedback").dataset.atualizacao;
+        }
+        return true;
+      } catch {
+        dadosAtualizados = false;
+        if (dadosAtuais) {
+          mostrarFeedback("Não foi possível atualizar. As informações exibidas podem estar desatualizadas.", true);
+          $("feedback").dataset.atualizacao = "1";
+          texto("ultima-atualizacao", "Atualização pendente");
+        } else mostrarVazio("Não foi possível carregar", "Verifique sua conexão e tente novamente.", true);
+        return false;
+      } finally {
+        consultando = false;
+        atualizarBotoes();
+      }
+    }
+
+    async function responder(acao) {
+      if (respondendo || consultando || !dadosAtualizados || dadosAtuais?.status !== "ORCAMENTO" || dadosAtuais?.permite_resposta !== true) return;
+      const aprovando = acao === "aprovar";
+      if (!aprovando && acao !== "rejeitar") return;
+      const pergunta = aprovando
+        ? "Confirma a aprovação do orçamento de " + moeda(dadosAtuais.valor_total) + "?"
+        : "Confirma que não deseja aprovar este orçamento?";
+      if (!window.confirm(pergunta)) return;
+      respondendo = true;
+      atualizarBotoes();
+      mostrarFeedback("");
+      try {
+        const { res, body } = await requisitar(endpoint + "/" + acao, { method: "POST" });
+        const atualizado = await carregar({ forcar: true });
+        if (res.ok) {
+          if (atualizado) mostrarFeedback(body.mensagem || "Resposta registrada.");
+        } else if (dadosAtuais) {
+          mostrarFeedback(body.erro || "Não foi possível registrar a resposta.", true);
+        }
+      } catch {
+        await carregar({ forcar: true });
+        if (dadosAtuais) mostrarFeedback("Não foi possível confirmar o envio. Confira o status atual antes de tentar novamente.", true);
+      } finally {
+        respondendo = false;
+        atualizarBotoes();
+      }
+    }
+
+    $("btn-aprovar").addEventListener("click", () => responder("aprovar"));
+    $("btn-rejeitar").addEventListener("click", () => responder("rejeitar"));
+    $("btn-atualizar").addEventListener("click", () => carregar());
+    $("btn-tentar").addEventListener("click", () => carregar());
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible" && timer) carregar();
+    });
+    if (!token) {
+      mostrarVazio("Link inválido", "Abra o link de acompanhamento enviado pela empresa.");
+    } else {
+      timer = setInterval(() => {
+        if (document.visibilityState === "visible") carregar();
+      }, 15000);
+      carregar();
+    }
+  </script>
+</body>
+</html>

@@ -1392,7 +1392,7 @@ app.post("/os", autenticar, async (req, res) => {
         erroOS(400, "Valor total inválido.");
       }
 
-      const tokenPublico = crypto.randomBytes(6).toString("hex");
+      const tokenPublico = crypto.randomBytes(24).toString("hex");
 
       const osResult = await tx.run(
         `INSERT INTO ordens_servico
@@ -1959,29 +1959,49 @@ app.delete("/os/:id", autenticar, async (req, res) => {
 // ==========================================
 
 app.get("/publico/os/:token", async (req, res) => {
-  const os = await db.get(
-    `SELECT os.id, os.item_descricao, os.identificador, os.defeito_relatado, os.status,
-            os.valor_mao_obra, os.valor_total, os.criado_em, os.atualizado_em,
-            to_char(os.previsao_entrega, 'YYYY-MM-DD') AS previsao_entrega,
-            c.nome AS cliente_nome, e.nome AS empresa_nome, e.telefone AS empresa_telefone
-     FROM ordens_servico os
-     JOIN clientes c ON c.id = os.cliente_id AND c.empresa_id = os.empresa_id AND c.empresa_id = os.empresa_id AND c.empresa_id = os.empresa_id
-     JOIN empresas e ON e.id = os.empresa_id
-     WHERE os.token_publico = ?`,
-    [req.params.token]
-  );
+  res.set("Cache-Control", "no-store");
+  res.set("Referrer-Policy", "no-referrer");
+  res.set("X-Robots-Tag", "noindex, nofollow");
 
-  if (!os) return res.status(404).json({ erro: "Ordem de serviço não encontrada." });
+  try {
+    const resultado = await db.transacao(async (tx) => {
+      const os = await tx.get(
+        `SELECT os.id, os.empresa_id, os.item_descricao, os.identificador,
+                os.defeito_relatado, os.status, os.arquivada,
+                os.valor_mao_obra, os.valor_total, os.criado_em, os.atualizado_em,
+                to_char(os.previsao_entrega, 'YYYY-MM-DD') AS previsao_entrega,
+                c.nome AS cliente_nome, e.nome AS empresa_nome, e.telefone AS empresa_telefone
+         FROM ordens_servico os
+         JOIN clientes c ON c.id = os.cliente_id AND c.empresa_id = os.empresa_id
+         JOIN empresas e ON e.id = os.empresa_id
+         WHERE os.token_publico = ?
+         FOR SHARE OF os`,
+        [req.params.token]
+      );
 
-  const pecas = await db.all(
-    `SELECT op.quantidade, op.preco_unitario, est.nome
-     FROM os_pecas op
-     JOIN estoque est ON est.id = op.estoque_id
-     WHERE op.os_id = ?`,
-    [os.id]
-  );
+      if (!os) erroOS(404, "Ordem de serviço não encontrada.");
 
-  res.json({ ...os, pecas });
+      const pecas = await tx.all(
+        `SELECT op.quantidade, op.preco_unitario, est.nome
+         FROM os_pecas op
+         JOIN estoque est ON est.id = op.estoque_id AND est.empresa_id = ?
+         WHERE op.os_id = ?
+         ORDER BY op.id`,
+        [os.empresa_id, os.id]
+      );
+
+      const { empresa_id, arquivada, ...dados } = os;
+      return {
+        ...dados,
+        pecas,
+        permite_resposta: !arquivada && os.status === "ORCAMENTO"
+      };
+    });
+    res.json(resultado);
+
+  } catch (erro) {
+    responderErroOS(res, erro);
+  }
 });
 async function responderOrcamentoPublico(token, status) {
   return db.transacao(async (tx) => {
@@ -1994,6 +2014,10 @@ async function responderOrcamentoPublico(token, status) {
 
     if (!os) {
       erroOS(404, "Orçamento não encontrado.");
+    }
+
+    if (os.arquivada) {
+      erroOS(409, "Este orçamento está arquivado e não recebe mais respostas.");
     }
 
     if (os.status !== "ORCAMENTO") {
@@ -2078,101 +2102,10 @@ app.post("/publico/os/:token/rejeitar", async (req, res) => {
   }
 });
 app.get("/os-cliente/:token", (req, res) => {
-  const token = String(req.params.token || "").replace(/[^a-zA-Z0-9_-]/g, "");
-  const html = String.raw`<!DOCTYPE html>
-<html lang="pt-BR">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Acompanhamento de Serviço</title>
-  <style>
-    body { font-family: system-ui, sans-serif; background: #f1f5f9; color: #0f172a; margin: 0; padding: 20px; }
-    .box { max-width: 520px; margin: 0 auto; background: #fff; border-radius: 12px; padding: 24px; border: 1px solid #e2e8f0; }
-    .status { display: inline-block; padding: 6px 12px; border-radius: 999px; font-weight: 700; font-size: 0.85rem; background: #eff6ff; color: #1d4ed8; margin-bottom: 14px; }
-    .linha { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #f1f5f9; gap: 12px; }
-    .total { font-size: 1.2rem; font-weight: 800; padding-top: 14px; display: flex; justify-content: space-between; }
-    .acoes { display: flex; flex-direction: column; gap: 10px; margin-top: 18px; }
-    button { width: 100%; padding: 14px; border: 0; border-radius: 8px; background: #1d4ed8; color: #fff; font-size: 1rem; font-weight: 700; cursor: pointer; }
-    button.btn-rejeitar { background: #dc2626; }
-    button:disabled { background: #94a3b8; cursor: default; }
-    .msg { margin-top: 12px; font-weight: 600; color: #0f172a; }
-  </style>
-</head>
-<body>
-  <div class="box" id="app">Carregando dados do atendimento...</div>
-  <script>
-    const token = "__TOKEN__";
-    function escapeHTML(valor) {
-  return String(valor ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-    async function carregar() {
-      const el = document.getElementById("app");
-      try {
-        const res = await fetch("/publico/os/" + encodeURIComponent(token));
-        const dados = await res.json();
-
-        if (!res.ok) {
-          el.innerHTML = "<h2>Registro não encontrado</h2><p>" + (dados.erro || "") + "</p>";
-          return;
-        }
-
-        const pecasHtml = (dados.pecas || []).map(function (p) {
-          const subtotal = (Number(p.quantidade) * Number(p.preco_unitario)).toFixed(2);
-          return "<div class='linha'><span>" + escapeHTML(p.nome) + " (" + escapeHTML(p.quantidade) + "x)</span><strong>R$ " + subtotal + "</strong></div>";
-        }).join("");
-
-        const botoesOrcamento = dados.status === "ORCAMENTO"
-          ? "<div class='acoes'>" +
-              "<button id='btnAprovar' onclick='responder(\"aprovar\")'>Aprovar Orçamento</button>" +
-              "<button id='btnRejeitar' class='btn-rejeitar' onclick='responder(\"rejeitar\")'>Não Aprovado</button>" +
-            "</div>"
-          : "<p class='msg'>Status atual: " + escapeHTML(dados.status) + "</p>";
-
-        el.innerHTML =
-          "<div class='status'>Status: " + dados.status + "</div>" +
-          "<h2 style='margin:0 0 6px'>" + escapeHTML(dados.empresa_nome) + "</h2>" +
-          "<p style='margin:0 0 16px;color:#475569'>Cliente: " + escapeHTML(dados.cliente_nome) + "</p>" +
-          "<div class='linha'><strong>Item / Serviço</strong><span>" + escapeHTML(dados.item_descricao) + "</span></div>" +
-          (dados.identificador ? "<div class='linha'><strong>Identificação</strong><span>" + escapeHTML(dados.identificador) + "</span></div>" : "") +
-          (dados.defeito_relatado ? "<div class='linha'><strong>Relato</strong><span>" + escapeHTML(dados.defeito_relatado) + "</span></div>" : "") +
-          (dados.previsao_entrega && ["ORCAMENTO", "APROVADO", "EM_ANDAMENTO", "PRONTO"].includes(dados.status)
-            ? "<div class='linha'><strong>Previsão de entrega</strong><span>" + escapeHTML(dados.previsao_entrega.split("-").reverse().join("/")) + "</span></div>" : "") +
-          pecasHtml +
-          "<div class='linha'><span>Mão de obra</span><strong>R$ " + Number(dados.valor_mao_obra).toFixed(2) + "</strong></div>" +
-          "<div class='total'><span>Total</span><span>R$ " + Number(dados.valor_total).toFixed(2) + "</span></div>" +
-          botoesOrcamento +
-          "<div id='feedback' class='msg'></div>";
-      } catch (err) {
-        el.innerHTML = "<h2>Erro ao carregar</h2><p>" + escapeHTML(err.message) + "</p>";
-      }
-    }
-
-    async function responder(acao) {
-      const b1 = document.getElementById("btnAprovar");
-      const b2 = document.getElementById("btnRejeitar");
-      if (b1) b1.disabled = true;
-      if (b2) b2.disabled = true;
-
-      const res = await fetch("/publico/os/" + encodeURIComponent(token) + "/" + acao, {
-        method: "POST"
-      });
-      const out = await res.json();
-      await carregar();
-      const fb = document.getElementById("feedback");
-      if (fb) fb.textContent = out.mensagem || out.erro || "";
-    }
-
-    carregar();
-  </script>
-</body>
-</html>`;
-
-  res.type("html").send(html.replace("__TOKEN__", token));
+  res.set("Cache-Control", "no-store");
+  res.set("Referrer-Policy", "no-referrer");
+  res.set("X-Robots-Tag", "noindex, nofollow");
+  res.sendFile(path.join(__dirname, "views", "os-cliente.html"));
 });
 
 conectarBanco().then((conexao) => {
