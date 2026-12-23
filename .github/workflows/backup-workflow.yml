@@ -1,0 +1,45 @@
+name: Backup cifrado WorkFlow
+on:
+  workflow_dispatch:
+  schedule:
+    # 06:17 UTC. Não depende do servidor Render estar ativo.
+    - cron: '17 6 * * *'
+permissions:
+  contents: read
+concurrency:
+  group: backup-workflow
+  cancel-in-progress: false
+jobs:
+  backup:
+    # Desativado por padrão; só roda na main de repositório privado.
+    if: ${{ vars.WF_BACKUP_ATIVO == 'true' && github.event.repository.private == true && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    container:
+      image: postgres:17-bookworm
+    steps:
+      - name: Instalar ferramentas de criptografia
+        run: |
+          apt-get update -qq
+          apt-get install -y --no-install-recommends openssl ca-certificates util-linux coreutils python3 git
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Criar backup cifrado
+        shell: bash
+        env:
+          WF_BACKUP_DATABASE_URL: ${{ secrets.WF_BACKUP_DATABASE_URL }}
+          WF_BACKUP_CERT_PUBLICO: ${{ secrets.WF_BACKUP_CERT_PUBLICO }}
+          WF_BACKUP_CERT_FINGERPRINT: ${{ vars.WF_BACKUP_CERT_FINGERPRINT }}
+          WF_BACKUP_DIR: ${{ runner.temp }}/workflow-backup-out
+        run: bash scripts/backup-workflow.sh
+      - name: Guardar somente arquivos cifrados
+        uses: actions/upload-artifact@v4
+        with:
+          name: workflow-backup-cifrado
+          path: |
+            ${{ runner.temp }}/workflow-backup-out/*.dump.cms
+            ${{ runner.temp }}/workflow-backup-out/*.dump.cms.sha256
+          retention-days: 14
+          if-no-files-found: error

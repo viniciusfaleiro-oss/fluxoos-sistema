@@ -42,6 +42,12 @@
     .auth-tabs { display: flex; gap: 4px; padding: 4px; border-radius: 10px; background: #edf1f7; margin-bottom: 25px; }
     .auth-tabs button { flex: 1; background: transparent; color: var(--muted); }
     .auth-tabs button.active { background: #fff; color: var(--ink); box-shadow: var(--shadow); }
+    .legal-links { font-size:12px; margin-top:16px; display:flex; flex-wrap:wrap; gap:8px 14px; }
+    .sidebar .legal-links a { color:#c2ccdb; }
+    .legal-checks { border:1px solid var(--border); border-radius:10px; padding:12px; min-width:0; }
+    .legal-checks label { display:flex; align-items:flex-start; gap:10px; white-space:normal; margin:8px 0; }
+    .legal-checks input[type="checkbox"] { width:18px; height:18px; flex:0 0 auto; margin-top:3px; }
+    .legal-checks span { min-width:0; overflow-wrap:anywhere; }
     .auth-card form .btn-primary { width: 100%; margin-top: 5px; }
     #box-painel { min-height: 100vh; display: grid; grid-template-columns: 246px minmax(0,1fr); }
     .sidebar { background: var(--nav); color: #fff; display: flex; flex-direction: column; gap: 34px; position: sticky; top: 0; height: 100vh; overflow-y: auto; padding: 29px 18px 20px; }
@@ -351,7 +357,7 @@
           <form id="form-login">
             <label>E-mail <input type="email" name="email" autocomplete="username" required></label>
             <label>Senha <input type="password" name="senha" autocomplete="current-password" required></label>
-            <button class="btn-primary" type="submit">Entrar</button><small>Esqueceu sua senha? Solicite um link de recuperação ao responsável pelo acesso.</small>
+            <button class="btn-primary" type="submit">Entrar</button><small><a href="/recuperar-senha.html">Esqueci minha senha</a></small>
           </form>
         </section>
         <section id="acesso-registro" class="hidden">
@@ -363,15 +369,32 @@
             <label>Seu nome <input type="text" name="nome_usuario" required></label>
             <label>E-mail <input type="email" name="email" autocomplete="email" required></label>
             <label>Senha <input type="password" name="senha" autocomplete="new-password" minlength="10" maxlength="72" required></label>
+            <fieldset id="registro-legal" class="legal-checks" hidden>
+              <legend>Documentos legais</legend>
+              <label><input type="checkbox" name="aceite_termos" disabled><span>Li e aceito os <a href="/legal/termos" target="_blank" rel="noopener noreferrer">Termos de Uso</a> como responsável pela empresa.</span></label>
+              <label><input type="checkbox" name="ciencia_privacidade" disabled><span>Li e estou ciente da <a href="/legal/privacidade" target="_blank" rel="noopener noreferrer">Política de Privacidade</a>.</span></label>
+            </fieldset>
             <button class="btn-primary" type="submit">Criar conta</button>
           </form>
         </section>
+        <nav class="legal-links" aria-label="Documentos legais"><a href="/legal/termos" target="_blank" rel="noopener noreferrer">Termos de Uso</a><a href="/legal/privacidade" target="_blank" rel="noopener noreferrer">Política de Privacidade</a></nav>
       </div>
     </main>
   </div>
+  <section id="box-legal" class="hidden card comercial-pendente">
+    <h2>Documentos legais do WorkFlow</h2>
+    <p id="legal-info" class="muted"></p>
+    <form id="form-legal" class="legal-checks">
+      <label><input type="checkbox" name="aceite_termos" required><span>Li e aceito os <a href="/legal/termos" target="_blank" rel="noopener noreferrer">Termos de Uso</a>.</span></label>
+      <label><input type="checkbox" name="ciencia_privacidade" required><span>Li e estou ciente da <a href="/legal/privacidade" target="_blank" rel="noopener noreferrer">Política de Privacidade</a>.</span></label>
+      <button type="submit" class="btn-primary">Registrar aceite</button>
+    </form>
+    <div class="legal-links"><button type="button" onclick="atualizarAuth()">Verificar novamente</button><button type="button" class="btn-secondary" onclick="sair()">Sair</button></div>
+  </section>
   <section id="box-pendente" class="hidden card comercial-pendente">
     <div class="brand"><img class="brand-mark" src="/assets/workflow-icon.png" alt="" width="37" height="37">WorkFlow</div>
     <h2 id="pendente-titulo">Verificando acesso...</h2><p id="pendente-info" class="muted"></p>
+    <p id="verificar-email-pendente" class="hidden"><button type="button" class="btn-secondary" onclick="solicitarEmailConfirmacao()">Confirmar meu e-mail</button></p>
     <div class="acoes-os"><button type="button" onclick="atualizarAuth()">Verificar acesso</button><button type="button" class="btn-secondary" onclick="abrirSenha()">Alterar senha</button><button class="btn-secondary" type="button" onclick="sair()">Sair</button></div>
     </section>
     <div id="box-painel" class="hidden">
@@ -398,7 +421,9 @@
         </div>
         <div class="session"><span class="dot"></span><span id="status-sessao">Não autenticado</span></div>
         <button type="button" onclick="abrirSenha()">Alterar senha</button>
+        <button id="verificar-email-painel" class="hidden" type="button" onclick="solicitarEmailConfirmacao()">Confirmar meu e-mail</button>
         <button id="btn-sair" class="hidden" type="button" onclick="sair()">Sair da conta</button>
+        <nav class="legal-links" aria-label="Documentos legais"><a href="/legal/termos" target="_blank" rel="noopener noreferrer">Termos de Uso</a><a href="/legal/privacidade" target="_blank" rel="noopener noreferrer">Privacidade</a></nav>
       </div>
     </aside>
     <main class="main">
@@ -905,6 +930,7 @@ document.getElementById("conteudo-detalhes-cliente").replaceChildren();
       if (!res.ok) {
         if (token && token === getToken() && !["/auth/login","/auth/registrar"].includes(url)) {
           if (res.status === 401) sair();
+          else if (data.codigo === "ACEITE_PENDENTE") sair();
           else if (data.codigo === "ASSINATURA_INATIVA" && sessaoComercial?.acesso === "ATIVA") bloquearAcessoComercial(data.acesso);
         }
         throw new Error(data.erro || "Erro na requisição");
@@ -931,9 +957,18 @@ document.getElementById("conteudo-detalhes-cliente").replaceChildren();
     document.getElementById("form-registro").addEventListener("submit", async (e) => {
       e.preventDefault();
       try {
+        const dados = Object.fromEntries(new FormData(e.target));
+        const docs = await consultarDocumentosRegistro();
+        if(docs.publicado){
+          // Se houve alteração desde a exibição, exige leitura e novo clique.
+          if(docs.versao!==documentosRegistro?.versao){aplicarDocumentosRegistro(docs);throw new Error("Os documentos foram atualizados. Leia e confirme antes de continuar.");}
+          dados.versao_documentos=docs.versao;
+          dados.aceite_termos=e.target.elements.aceite_termos.checked;
+          dados.ciencia_privacidade=e.target.elements.ciencia_privacidade.checked;
+        }
         const res = await api("/auth/registrar", {
           method: "POST",
-          body: JSON.stringify(Object.fromEntries(new FormData(e.target))),
+          body: JSON.stringify(dados),
         });
         e.target.reset();
         setToken(res.token);
@@ -2659,6 +2694,7 @@ async function excluirCliente(id) {
       }
     });
 
+    consultarDocumentosRegistro().then(aplicarDocumentosRegistro).catch(e=>console.warn(e.message));
     atualizarAuth();
   </script>
 </body>

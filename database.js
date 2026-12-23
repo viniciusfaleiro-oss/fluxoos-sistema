@@ -355,6 +355,7 @@ await client.query(`
     `);
 
     await client.query(fs.readFileSync(path.join(__dirname, "migrations", "comercial.sql"), "utf8"));
+    await client.query(fs.readFileSync(path.join(__dirname, "migrations", "operacao.sql"), "utf8"));
 
     await client.query("COMMIT");
   } catch (err) {
