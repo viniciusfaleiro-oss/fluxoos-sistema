@@ -38,6 +38,7 @@ arquivos=("$WF_BACKUP_DIR"/*.dump.cms)
 arquivo="${arquivos[0]}"
 [[ -f "$arquivo.sha256" ]]
 [[ "$(stat -c %a "$arquivo")" == 600 ]]
+[[ "$(stat -c %a "$arquivo.sha256")" == 600 ]]
 if grep -aq 'DADOS-EXCLUSIVAMENTE-FICTICIOS' "$arquivo"; then exit 1; fi
 bash "$base/verificar-backup.sh" "$arquivo" "$tmp/chaves/publica.crt" "$tmp/chaves/privada.pem"
 if WF_BACKUP_CERT_FINGERPRINT="$(printf '%064d' 0)" bash "$base/backup-workflow.sh" >/dev/null 2>&1;then exit 1;fi

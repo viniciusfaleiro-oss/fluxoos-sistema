@@ -84,6 +84,10 @@ openssl cms -encrypt -binary -aes-256-gcm -in "$tmp/base.dump" -outform DER -out
 rm -f -- "$tmp/base.dump"
 [[ -s "$tmp/$nome" ]] || fail "Arquivo cifrado vazio."
 (cd "$tmp" && sha256sum "$nome" > "$nome.sha256")
+# Garante permissoes privadas independentemente do OpenSSL.
+chmod 600 -- "$tmp/$nome" "$tmp/$nome.sha256"
+[[ "$(stat -c %a "$tmp/$nome")" == 600 ]] || fail "Permissao insegura no backup."
+[[ "$(stat -c %a "$tmp/$nome.sha256")" == 600 ]] || fail "Permissao insegura no checksum."
 mv -- "$tmp/$nome.sha256" "$dest/"
 if ! mv -- "$tmp/$nome" "$dest/"; then rm -f -- "$dest/$nome.sha256"; fail "Falha ao publicar backup."; fi
 printf 'Backup cifrado e arquivo lógico legível: %s\n' "$nome"
