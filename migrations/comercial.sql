@@ -147,3 +147,18 @@ CREATE TABLE IF NOT EXISTS workflow.permissoes_historico (
   FOREIGN KEY (empresa_id,autor_id) REFERENCES workflow.usuarios(empresa_id,id)
 );
 CREATE INDEX IF NOT EXISTS wf_permissoes_historico_idx ON workflow.permissoes_historico(empresa_id,usuario_id,id DESC);
+
+-- Registro versionado do aceite dos termos e da ciência da política.
+-- Não insere aceites retroativos nem coleta IP adicional.
+CREATE TABLE IF NOT EXISTS workflow.aceites_legais (
+  id BIGSERIAL PRIMARY KEY,
+  empresa_id INTEGER NOT NULL,
+  usuario_id INTEGER NOT NULL,
+  papel TEXT NOT NULL CHECK (papel IN ('PROPRIETARIO','FUNCIONARIO')),
+  versao TEXT NOT NULL,
+  documentos JSONB NOT NULL,
+  aceito_em TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE (usuario_id,versao),
+  FOREIGN KEY (empresa_id,usuario_id) REFERENCES workflow.usuarios(empresa_id,id)
+);
+CREATE INDEX IF NOT EXISTS wf_aceites_empresa_versao_idx ON workflow.aceites_legais(empresa_id,versao);

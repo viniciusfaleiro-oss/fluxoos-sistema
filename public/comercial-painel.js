@@ -22,6 +22,37 @@ async function solicitarEmailConfirmacao(){
   }catch(e){if(t===getToken())alert(e.message);}
   finally{solicitandoVerificacao=false;}
 }
+let documentosRegistro=null;
+async function consultarDocumentosRegistro(){
+  const r=await fetch("/legal/documentos",{cache:"no-store"});
+  if(!r.ok)throw new Error("Não foi possível verificar os documentos legais. Tente novamente.");
+  return r.json();
+}
+function aplicarDocumentosRegistro(docs){
+  documentosRegistro=docs;
+  const grupo=elCom("registro-legal");
+  grupo.hidden=!docs.publicado;
+  for(const c of grupo.querySelectorAll("input[type=checkbox]")){
+    c.checked=false;c.disabled=!docs.publicado;c.required=docs.publicado;
+  }
+}
+function mostrarLegal(u){
+  telaComercial("legal");
+  const form=elCom("form-legal");
+  form.reset();form.hidden=!u.legal.pendente;
+  elCom("legal-info").textContent=u.legal.pendente
+    ?"Leia os documentos vigentes (versão "+u.legal.rotulo+") e confirme para continuar."
+    :"Aguarde o responsável pela empresa aceitar os documentos vigentes.";
+}
+async function aceitarDocumentos(e){
+  e.preventDefault();
+  const form=e.target, token=getToken(), versao=sessaoComercial?.legal?.versao;
+  try{
+    await api("/auth/documentos/aceitar",{method:"POST",body:JSON.stringify({versao_documentos:versao,aceite_termos:form.elements.aceite_termos.checked,ciencia_privacidade:form.elements.ciencia_privacidade.checked})});
+    if(token===getToken())atualizarAuth();
+  }catch(err){alert(err.message);}
+}
+document.addEventListener("DOMContentLoaded",()=>elCom("form-legal").addEventListener("submit",aceitarDocumentos));
 const ehProprietario = () => sessaoComercial?.papel === "PROPRIETARIO";
 const PERMISSOES_UI = [
   ["CLIENTES_CONSULTAR","Clientes — consultar",[]],
@@ -85,7 +116,7 @@ function limparComercial() {
   if(elCom("dialog-comercial").open) elCom("dialog-comercial").close();
 }
 function telaComercial(tela) {
-  for(const [id,t] of [["box-auth","login"],["box-painel","painel"],["box-pendente","pendente"]]) elCom(id).classList.toggle("hidden",tela!==t);
+  for(const [id,t] of [["box-auth","login"],["box-painel","painel"],["box-pendente","pendente"],["box-legal","legal"]]) elCom(id).classList.toggle("hidden",tela!==t);
 }
 async function autenticarPainelComercial() {
   const token = getToken(), pedido = ++sessaoPedido;
@@ -99,6 +130,7 @@ async function autenticarPainelComercial() {
     if(token !== getToken() || pedido !== sessaoPedido) return;
     sessaoComercial=u;
     atualizarEmailUI(u);
+    if(u.legal?.pendente || u.legal?.empresa_pendente) {mostrarLegal(u);return;}
     if(u.acesso !== "ATIVA") {mostrarPendenteComercial(u);return;}
     document.body.classList.toggle("funcionario",!ehProprietario());
     aplicarPermissoesUI();
@@ -134,6 +166,7 @@ async function verificarSessaoAtiva() {
     const u=await api("/auth/sessao");
     if(token!==getToken() || sessaoComercial?.acesso!=="ATIVA")return;
     atualizarEmailUI(u);
+    if(u.legal?.pendente || u.legal?.empresa_pendente){sair();return;}
     if(u.acesso!=="ATIVA")bloquearAcessoComercial(u.acesso);
     else if(u.papel!==sessaoComercial.papel || JSON.stringify(u.permissoes)!==JSON.stringify(sessaoComercial.permissoes)){sair();}
   } catch(e){console.warn(e.message);}

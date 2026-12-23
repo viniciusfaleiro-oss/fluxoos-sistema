@@ -7,6 +7,7 @@ for f in database.js index.js comercial.js email-workflow.js saude-workflow.js p
 done
 sed -n '/<script>/,/<\/script>/p' public/painel.html | sed '1d;$d' | node --check
 node scripts/testar-comercial.js
+node scripts/testar-legais.js
 node scripts/testar-email.js
 node scripts/testar-recuperacao-rotas.js
 node scripts/testar-telas-email.js

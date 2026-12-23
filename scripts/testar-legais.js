@@ -1,0 +1,37 @@
+const assert=require("node:assert/strict");
+const {legal, criarLegal}=require("../legal");
+const config=require("../legal/documentos.json");
+(async()=>{
+ assert.equal(legal.info.publicado,false);
+ assert.match(legal.pagina("termos"),/Minuta em revisão/);
+ assert.match(legal.pagina("privacidade"),/useworkflow\.saas@gmail\.com/);
+ const u={id:7,empresa_id:10,papel:"PROPRIETARIO"};
+ const registros=[];
+ const db={async run(sql,p){registros.push({sql,p});},async get(sql,p){assert.deepEqual(p,[10,7,ativo.info.versao,10,ativo.info.versao]);return {aceitou:registros.length>0,empresa_aceitou:registros.length>0};}};
+ await legal.registrar(db,u);
+ assert.equal(registros.length,0);
+ assert.deepEqual(await legal.situacao(db,u),{pendente:false,empresa_pendente:false});
+ assert.throws(()=>criarLegal({...config,publicado:true}));
+ assert.throws(()=>criarLegal({...config,publicado:true,pendencias:[]}));
+ // Configuração inteiramente fictícia: nunca gravada no arquivo nem enviada ao banco.
+ const teste={...config,publicado:true,pendencias:[],responsavel:"Fornecedor fictício",documento:"Documento fictício",endereco:"Endereço fictício",vigencia:"2026-12-22"};
+ const ativo=criarLegal(teste);
+ assert.notEqual(ativo.info.versao,legal.info.versao);
+ assert.notEqual(criarLegal({...teste,termos:[["Teste","Alteração"]]}).info.versao,ativo.info.versao);
+ assert.throws(()=>ativo.validar({}));
+ assert.throws(()=>ativo.validar({versao_documentos:legal.info.versao,aceite_termos:true,ciencia_privacidade:true}));
+ assert.throws(()=>ativo.validar({versao_documentos:ativo.info.versao,aceite_termos:"true",ciencia_privacidade:true}));
+ assert.throws(()=>ativo.validar({versao_documentos:ativo.info.versao,aceite_termos:true,ciencia_privacidade:false}));
+ ativo.validar({versao_documentos:ativo.info.versao,aceite_termos:true,ciencia_privacidade:true});
+ assert.deepEqual(await ativo.situacao(db,u),{pendente:true,empresa_pendente:true});
+ await ativo.registrar(db,u);
+ assert.equal(registros.length,1);
+ assert.deepEqual(registros[0].p.slice(0,4),[10,7,"PROPRIETARIO",ativo.info.versao]);
+ assert.deepEqual(JSON.parse(registros[0].p[4]),teste);
+ assert.deepEqual(await ativo.situacao(db,u),{pendente:false,empresa_pendente:false});
+ assert.ok(!ativo.pagina("termos").includes("Minuta em revisão"));
+ assert.match(criarLegal({...teste,responsavel:"<script>"}).pagina("termos"),/&lt;script&gt;/);
+ const rotas={};legal.instalarRotas({get(p,h){rotas[p]=h;}});
+ for(const p of ["/legal/termos","/legal/privacidade","/legal/documentos"])assert.equal(typeof rotas[p],"function");
+ console.log("Documentos legais: minuta, publicação protegida, versão, validação, registro, conteúdo e rotas — OK (banco simulado).");
+})().catch(e=>{console.error(e);process.exit(1);});
